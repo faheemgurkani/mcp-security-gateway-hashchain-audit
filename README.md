@@ -191,6 +191,13 @@ rules: judge from outside the gateway, don't overclaim, and disclose privately t
 gateway's maintainer first. Open an issue to propose an attack or a gateway spec.
 Security reports for this repo: [`SECURITY.md`](https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit/blob/main/SECURITY.md).
 
+## Related
+
+- [`mcp-containment-proxy-ephemeral-credentials`](https://github.com/faheemgurkani/mcp-containment-proxy-ephemeral-credentials):
+  the follow-up project. This lab asks whether the *record* of what an agent did survives
+  the agent; that one asks whether the *limits* on what it can do survive it (credential
+  custody, short-lived scoped tokens, kill switch), and reuses this project's audit chain.
+
 ## Citation
 
 If you use this lab, its results or its attack catalogue, please cite it. GitHub's
