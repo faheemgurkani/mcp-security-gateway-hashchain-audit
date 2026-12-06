@@ -1,6 +1,6 @@
 name: Attack proposal
 description: Propose a new attack vector or technique for the catalogue (A13 and up).
-labels: ["attack"]
+labels: ["type:attack"]
 body:
   - type: markdown
     attributes:

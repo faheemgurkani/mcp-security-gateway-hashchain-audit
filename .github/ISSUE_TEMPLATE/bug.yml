@@ -1,0 +1,15 @@
+name: Bug
+description: mcp-lab, the reference gateway or the lab does not behave as documented
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: Expected vs. actual}
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes: {label: How to reproduce, description: Command, spec file and output}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: Version (`pip show mcp-gateway-lab`) or commit}

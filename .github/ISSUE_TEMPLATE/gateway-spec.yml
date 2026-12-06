@@ -1,6 +1,6 @@
 name: Gateway spec
 description: Add (or request) an mcp-lab spec for an MCP gateway.
-labels: ["gateway"]
+labels: ["type:spec"]
 body:
   - type: input
     id: gateway
