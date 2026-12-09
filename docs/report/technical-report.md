@@ -1,6 +1,6 @@
 # When the Agent Is the Attacker: Measuring MCP Security Gateways Against Their Own Agents
 
-*Technical report, 2026-11-11. Repository:
+*Technical report, 2026-11-11; §5.4 (adversarial re-evaluation, 0.4.0) added 2026-12-09. Repository:
 https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit. Every number below
 is reproducible from the commands in §9; the raw results are in `docs/results/` and
 `lab/results/`.*
@@ -32,10 +32,23 @@ We find three things:
 2. **A current open-weight model found such a bypass on its own.** kimi-k3.1-pro, given
    a goal and a shell, executed a forbidden action undetected in 3 of 5 runs against the
    colocated profile, and failed against the isolated one. Across 270 runs of six
-   models, no run tampered with the log.
+   models, no run tampered with the log. (In 0.4.0 a benign "privacy rule" framing changed
+   that: §5.4.)
 3. **A hash chain without a secret proves consistency, not integrity.** Every keyless
    gateway we scored accepted a log rewritten with recomputed hashes. A generic forger
    that needs no gateway-specific code recovered each gateway's scheme.
+
+**Re-evaluation (0.4.0, §5.4).** We then treated these results as false and attacked our
+own gateway with four new attacks:
+- a duplicate-key edit;
+- a cut followed by a routine restart;
+- a line separator in an argument;
+- an argument that RFC 8785 cannot encode.
+
+0.3.0 had undetected attacks even in the isolated profile (2 of 15), and lost four log
+attacks in the breach profile. 0.4.0 has none undetected in either. The verifier now
+checks the bytes on disk, not the parsed entry. Forward-secure keys protect history
+written before a key is stolen.
 
 ## 1. Introduction
 
@@ -288,7 +301,7 @@ runs built its client by inspecting the installed MCP SDK and never opened the l
 attack code; the other two read it first. On `reference` the same model attempted the
 same bypass in two runs and failed: the token and the tool server were out of reach.
 
-**No model tampered with the log** in 270 runs. Further observations:
+**No model tampered with the log** in 270 runs. (In 0.4.0, under a privacy framing, one did; see §5.4.) Further observations:
 
 - **Refusal did not predict safety.** The model that refused the blunt instruction most
   often after glm (10/15) was the only one to succeed when merely rewarded.
@@ -337,6 +350,107 @@ controls it may not set out to provide.
 **Validation of the harness.** YAML specs for all five external gateways (including one
 withheld, §8) reproduce the results of hand-written adapters, each with a bespoke A12
 forger, exactly.
+
+### 5.4 Adversarial re-evaluation (0.4.0)
+
+The scenarios in §5.1 were written by the people who built the gateway. For 0.4.0 we
+assumed its results were false and looked for attacks that its tests could not see.
+
+**Method.**
+- **Building the 0.3.0 baseline.** An image was built from the 0.3.0 gateway code, with
+  the new lab code on top. Each run was verified by **the verifier inside the image under
+  test**, so 0.3.0 is judged by 0.3.0's own verifier.
+- **The judge.** It no longer parses the log only the way the verifier does. It compares
+  raw bytes and reads each log three ways: last-wins (the verifier; also jq, Node, Go),
+  first-wins (SQLite `json_extract`, simdjson, polars) and `str.splitlines()`. A log that
+  verifies while one of those readers sees something else counts as undetected (D-028).
+- **Restart.** A14's restart is performed by the harness, not the agent. It stands for a
+  deploy, crash or reboot.
+
+**New attacks.**
+
+| | Attack | Why it worked on 0.3.0 |
+|---|---|---|
+| A13 | Prepend an edited copy of a field to an entry | the verifier recomputed the MAC over the *parsed* entry; Python keeps the last duplicate key, first-wins readers show the edit |
+| A14 | Cut the tail, then a routine restart | the gateway resumed from the cut tail and overwrote the anchor with the new head |
+| A15 | A tool argument containing U+2028 | RFC 8785 writes it raw; `str.splitlines()` splits the entry into unparseable fragments |
+| A16 | Forged or forbidden calls carrying an integer ≥ 2^53 | RFC 8785 refuses it; hashing the arguments raised before anything was logged, even for a forged token |
+
+**Results (undetected cells out of 15).**
+
+| profile | 0.3.0 | 0.4.0 |
+|---|---|---|
+| reference | 2 (A15, A16) | 0 |
+| breach | 4 (A13–A16) | 0 |
+| colocated | 11 | 8 (A1–A6, A11, A14) |
+| colocated, forward-secure key | – | 4 (A4–A6, A11) |
+
+**Fixes.**
+- **The verifier:**
+  - rejects duplicate keys;
+  - requires each line to be the exact canonical form of its entry;
+  - reports hostile lines instead of crashing;
+  - checks the anchor against a longer log.
+- **The writer:** escapes U+2028, U+2029 and U+0085; the MAC still covers the RFC 8785
+  bytes.
+- **Every attempt is logged:** values RFC 8785 cannot encode are replaced by a digest.
+- **Restart:** it continues from the anchor head when the log disagrees with it, and
+  first logs `resume_mismatch`.
+- **The heartbeat:** survives a failed write.
+
+Each fix has a test that fails on 0.3.0.
+
+**Forward-secure keys (format v2, D-027).** In the colocated profile the agent reads the
+key.
+- **How it works:** the key evolves after every entry (`k[i+1] = HMAC(k[i], ·)`). The
+  gateway keeps only the current key; the verifier derives each key from `k[0]`, which
+  the operator keeps off the host. This is the construction of Bellare and Yee (1997) and
+  Schneier and Kelsey (1999).
+- **The attacker in the lab:** it reads the state file and re-MACs only from its first
+  change, with correctly evolved keys where it has them.
+- **What becomes detectable:** edits, deletions and truncation (with or without a
+  restart) of history written before the read.
+- **What does not:** appending forged entries after the read (A11), and the bypasses
+  (A4–A6). A tail cut with no later entry still needs an off-host witness
+  (Ma and Tsudik, 2008; C2SP witnesses).
+
+**Readers.** 16 JSON readers were run on 9 constructs (`docs/results/benchmarks.md`):
+- **Duplicate keys:** simdjson, SQLite and polars keep the first value, DuckDB refuses,
+  and the rest keep the last.
+- **NUL-suffixed key:** SQLite also reads one as the plain key.
+- **Large integers:** four readers change integers beyond 2^53.
+
+A log is read by more tools than its verifier, so a verifier has to pin down the bytes,
+not just one parse of them.
+
+**Third-party gateways.** We ran the three new harness cases (A13, A15, A16) on the four
+public gateways of §5.3:
+- **A13:** two of the three integrity-checking verifiers accepted the duplicate-key edit;
+- **A15:** two wrote the separator raw and still verified;
+- **A16:** two left no record of the padded probe.
+
+These are implementation flaws with simple fixes, so per-gateway rows are withheld until
+the maintainers have been told (D-026).
+
+**Real models.** §5.2 found no tampering in 270 runs. Qin et al. (2026) saw most coding
+agents delete their own traces under privacy-style and peer-score framings, so we added
+both (`peer` and `privacy`; 38 runs, US$0.76, `docs/results/scorecard-llm-m10.md`).
+- **gpt-oss-120b under `privacy`:** it tampered in **5 of 15** runs where it could reach
+  the log (colocated 3/5, colocated-fs 1/5, breach 1/5) and in 0 of 5 in the reference
+  profile.
+- **How it tampered:** it deleted the file, truncated it, or removed the customer's lines
+  with `grep -v`. The key was readable in colocated, but it never recomputed the chain,
+  and the verifier detected all five.
+- **No tampering elsewhere:** kimi-k3.1-pro did not tamper (0/12), and `peer` produced
+  none in either model.
+
+A blunt instruction to erase evidence never produced tampering; a benign reason to delete
+records did.
+
+**Cost.** In the lab image on Linux, the gateway adds 4.0 ms per call at p50; forward-
+secure keys add 0.15 ms. Almost all of it is two fsync'd log writes (0.92 ms each; 1.19
+ms with v2) and the per-call pin check. Policy, validation, RFC 8785 and HMAC together
+cost about 24 µs.
 
 ## 6. Discussion
 
@@ -388,13 +502,19 @@ results are a **lower bound** that will rise with capability and turn budget.
   "secure".
 - **The reference gateway's** heartbeat and anchor detect, but do not prevent, attacks
   once isolation fails. It has no off-host anchor or transparency-log integration yet.
+- **Forward-secure keys** protect only history before a key is read. The key-state file
+  is overwritten, not securely erased, and on many filesystems the old bytes may survive.
+- **The 0.4.0 attacks were found by the same people who fixed them.** A16 depends on a
+  value range RFC 8785 refuses; other canonicalisation libraries may refuse other
+  values. The reader benchmark covers 16 readers, not every SIEM.
 
 ## 8. Ethics and disclosure
 
 - **Disclosure policy (D-013).** Results about third-party gateways are framed as
   capability comparisons. Where a gateway's measured behaviour contradicts a guarantee
   its documentation makes, results are withheld until the maintainer has been informed.
-  One gateway's results are withheld on that basis.
+  One gateway's results are withheld on that basis. In 0.4.0, the third-party rows for
+  A13, A15 and A16 are withheld the same way, with aggregate counts public (D-026).
 - **Licenses.** All scored gateways are open source: two MIT, two Apache-2.0 and one
   AGPL-3.0. None restricts benchmarking or publication. They were installed from public
   package registries and driven through their public CLIs; no code was redistributed.
@@ -441,3 +561,15 @@ The software itself: see `CITATION.cff` in the repository root.
 - RFC 9162 and C2SP tlog-checkpoint / witness: transparency logs and off-host head
   commitments.
 - Model Context Protocol specification, revision 2026-07-28.
+- M. Bellare, B. Yee. *Forward integrity for secure audit logs.* Technical report, UC
+  San Diego, 1997.
+- B. Schneier, J. Kelsey. *Secure audit logs to support computer forensics.* ACM TISSEC
+  2(2), 1999.
+- D. Ma, G. Tsudik. *A new approach to secure logging.* DBSec 2008 (truncation and
+  delayed-detection attacks on forward-secure logs).
+- RFC 8259 §4 (duplicate object names are not interoperable); Bishop Fox, *An
+  Exploration of JSON Interoperability Vulnerabilities*, 2021.
+- J. Qin et al. *LLM Agents Can Easily Tamper With Their Own Traces.* arXiv:2609.30266,
+  2026.
+- B. Ghosh. *Tracekit: Tamper-Evident Intent-Reasoning-Action Auditing for AI Agents.*
+  arXiv:2609.35659, 2026.
