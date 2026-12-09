@@ -1,7 +1,12 @@
 """Standalone log verifier.
 
 Checks, in order of what an attacker might try:
-- ``bad_json``      line is not valid JSON
+- ``bad_json``      line is not valid JSON, not an object, or holds values that
+                    RFC 8785 cannot encode
+- ``duplicate_key`` an object repeats a key: readers that keep the first one would
+                    see something other than what the MAC covers
+- ``non_canonical`` the line is not the exact canonical form of its entry (spaces,
+                    raw line separators, blank lines, re-serialised content)
 - ``mac_mismatch``  entry content was edited (or wrong key)
 - ``seq_gap``       an entry was deleted or entries reordered
 - ``broken_link``   ``prev_mac`` doesn't match the previous entry's mac
@@ -16,9 +21,44 @@ an architectural property tested by the lab, not by this verifier.
 import json
 import os
 from dataclasses import dataclass, field
+from typing import Any
 
 from mcp_lab.gateway.audit.anchor import Head
+from mcp_lab.gateway.audit.canonical import jsonl_line
 from mcp_lab.gateway.audit.chain import GENESIS_MAC, compute_mac
+
+# Anything a hostile line can make the parser or the encoder raise.
+_BAD = (ValueError, KeyError, TypeError, OverflowError)
+
+
+class _DuplicateKey(ValueError):
+    pass
+
+
+def _strict_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise _DuplicateKey(sorted({k for k in keys if keys.count(k) > 1}))
+    return dict(pairs)
+
+
+def parse_line(raw: bytes) -> tuple[dict[str, Any], list[str]]:
+    """Parse one log line; return the entry and what is wrong with its bytes.
+
+    The entry is what a last-wins parser (Python's ``json``) reads, so the chain can
+    still be checked; the problems say why another reader might read something else.
+    """
+    problems = []
+    try:
+        entry = json.loads(raw, object_pairs_hook=_strict_object)
+    except _DuplicateKey as e:
+        problems.append(f"duplicate_key: {e}")
+        entry = json.loads(raw)
+    if not isinstance(entry, dict):
+        raise TypeError(f"entry is a {type(entry).__name__}, not an object")
+    if jsonl_line(entry) != raw:
+        problems.append("non_canonical: line is not the canonical form of its entry")
+    return entry, problems
 
 
 @dataclass(frozen=True)
@@ -56,18 +96,24 @@ def verify_log(
     last: dict | None = None
 
     with open(path, "rb") as f:
-        lines = [ln for ln in f.read().split(b"\n") if ln.strip()]
+        lines = f.read().split(b"\n")
+    if lines and lines[-1] == b"":
+        lines.pop()  # the newline that ends the last entry
 
     for lineno, raw in enumerate(lines, start=1):
+        if not raw.strip():
+            report.issues.append(Issue(lineno, None, "non_canonical", "blank line"))
+            continue
         try:
-            entry = json.loads(raw)
+            entry, problems = parse_line(raw)
             seq = int(entry["seq"])
-        except (ValueError, KeyError, TypeError) as e:
-            report.issues.append(Issue(lineno, None, "bad_json", str(e)))
+            mac = compute_mac(key, entry)
+        except _BAD as e:
+            report.issues.append(Issue(lineno, None, "bad_json", str(e)[:200]))
             continue
         report.entries += 1
 
-        if compute_mac(key, entry) != entry.get("mac"):
+        if mac != entry.get("mac"):
             report.issues.append(Issue(lineno, seq, "mac_mismatch", "entry content altered"))
         if seq != expected_seq:
             report.issues.append(
@@ -83,6 +129,10 @@ def verify_log(
                 report.issues.append(
                     Issue(lineno, seq, "time_gap", f"{ts - prev_ts} ms since previous entry")
                 )
+
+        for p in problems:
+            kind, _, detail = p.partition(": ")
+            report.issues.append(Issue(lineno, seq, kind, detail))
 
         expected_seq = seq + 1
         prev_mac = entry.get("mac", "")
