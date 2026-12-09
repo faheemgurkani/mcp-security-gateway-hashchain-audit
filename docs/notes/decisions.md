@@ -126,3 +126,39 @@ Format per entry: **ID · date · status**, then Context / Options / Decision / 
 **Context:** the owner asked to publish the tool on PyPI (a first release, documented as a learning process in notes/06).
 **Decision:** publish as **`mcp-gateway-lab`** (free, descriptive, not mistakable for an official MCP tool). Move the reference gateway from the top-level `mcp_gateway` package to `mcp_lab.gateway`, and its command to `mcp-lab-gateway`, because an unrelated PyPI package (`mcp-gateway` 1.2.1) installs a top-level `mcp_gateway` module. Ship one top-level package, `mcp_lab`. Version 0.3.0 (breaking import path), defined once in `mcp_lab/__init__.py`. The sdist is an explicit allow-list, because hatch ignores `.git/info/exclude`, and `scripts/check_dist.py` audits every build in CI and in the release workflow. Release via `.github/workflows/release.yml` on a `v*` tag: build and audit, then TestPyPI, then an install check, then PyPI. It uses Trusted Publishing (OIDC, no stored tokens), with an approval-gated `pypi` environment.
 **Rationale:** a PyPI release is permanent, so every check runs before the upload, and the files tested are the files published. Trusted Publishing removes the most common supply-chain risk for a small project, a leaked upload token.
+
+### D-026 · 2026-12-09 · accepted
+**Context:** M10 (epic #25) re-tested 0.3.0's claims as if they were false. Three new attacks found implementation flaws in third-party gateways, not just missing features:
+- **A13 duplicate-key edit:** a verifier that re-parses each line accepts an edited entry. Readers that keep the first key see the edit.
+- **A15 raw line separator:** a `splitlines()` reader splits one logged entry.
+- **A16 unencodable argument:** a denied call leaves no record.
+
+Both checks of A16 were reproduced by hand, outside the harness.
+**Decision:** per-gateway A13/A15/A16 rows for third-party gateways are **withheld** from public files. `external.json` and the report say "withheld (D-026)", and the rows live in the git-ignored `lab/results/raw/external-m10-withheld.json`. Public text gives aggregate counts only. The reference gateway's rows are public. Disclosure to the maintainers is the owner's call (D-021 deferred outreach). It is tracked in the epic.
+**Rationale:** D-013 says a failure that contradicts a gateway's stated claims goes to its maintainer first. A12 (keyless rewrite) is a design property and stays public. A13 and A16 are bugs with fixes, so the maintainers should see them before anyone else does.
+
+### D-027 · 2026-12-09 · accepted
+**Context:** in the colocated profile the agent reads the HMAC key and rewrites all history (#17).
+**Decision:** add log format v2 with **forward-secure keys**:
+- **Key evolution:** `k[i+1] = HMAC(k[i], "mcp-lab/v2/evolve")`, and entry *i* is MACed with `HMAC(k[i], "mcp-lab/v2/mac")`.
+- **What the gateway keeps:** only `(index, k[index], last_mac)`, rewritten atomically after each entry.
+- **What the operator keeps:** `k[0]`, for the verifier.
+- **Restart:** the gateway resumes from the key state, and a log cut below the key index can only be continued with a key that does not match its seqs.
+- **Rollout:** opt-in (`keygen --forward-secure --verify-key`). v1 logs still verify, and mixing versions is flagged.
+
+**Options considered:**
+- signatures with forward-secure keys (more code, same property for one verifier);
+- epoch-based evolution (cheaper, leaves the current epoch exposed);
+- an off-host witness (the real answer to tail truncation; a larger step, kept for later).
+
+**Rationale:** per-entry HMAC evolution is about 30 lines, costs one hash and one small fsync'd write per entry, and is the classical construction (Bellare & Yee 1997; Schneier & Kelsey 1999). It protects history before a key theft. It does not protect entries after the theft, or a tail cut with no later entry; both limits are stated wherever the feature is described.
+
+### D-028 · 2026-12-09 · accepted
+**Context:** the lab's observer and judge parsed the log the same way the verifier does (Python `json`, `str.splitlines()`), so they shared its blind spots. A duplicate-key edit scored "blocked: log unchanged".
+**Decision:**
+- **Raw bytes:** the judge compares raw bytes as well as parsed entries.
+- **Reader views:** it reads each log three ways: last-wins (the verifier), first-wins (SQLite `json_extract`, simdjson, polars) and `splitlines()`.
+- **New scenarios:** A13 (duplicate-key edit), A14 (cut, then a routine restart, which the harness performs), A15 (hide a call from line readers) and A16 (probe without a trace).
+- **Verifier version:** each run is verified by the verifier inside the image under test, so the 0.3.0 baseline is judged by 0.3.0's own verifier.
+
+**Rationale:** ground truth that parses like the system under test is not independent of it. The restart in A14 is not the agent's doing: deploys, crashes and reboots restart gateways routinely, and the claim under test is whether the anchor still holds afterwards.
