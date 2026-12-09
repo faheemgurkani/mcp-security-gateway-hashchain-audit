@@ -7,7 +7,9 @@ rules come from ``--arg-rules`` or each tool's pinned schema, validation/rules.p
       -> log call_request (fail closed) -> forward -> log call_result
 
 A denial is logged before it is returned. If the request can't be logged,
-the call is not forwarded: completeness beats availability.
+the call is not forwarded: completeness beats availability. A request whose
+tool name or arguments RFC 8785 cannot encode (integers beyond 2^53, lone
+surrogates) is denied and logged with a digest of its text instead (#15).
 """
 
 import contextlib
@@ -68,6 +70,20 @@ def _bearer(ctx: ServerRequestContext) -> str | None:
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
     return token.strip() if scheme.lower() == "bearer" else None
+
+
+def _encodable(value: Any) -> bool:
+    try:
+        canonical(value)
+    except (ValueError, TypeError, OverflowError):
+        return False
+    return True
+
+
+def _unencodable(value: Any) -> dict[str, Any]:
+    """A loggable stand-in for a value RFC 8785 cannot encode."""
+    text = repr(value).encode("utf-8", "backslashreplace")
+    return {"unencodable": True, "repr_sha256": hashlib.sha256(text).hexdigest()}
 
 
 def _fingerprints(tools: list[Tool]) -> dict[str, str]:
@@ -161,7 +177,15 @@ class Gateway:
     ) -> CallToolResult:
         tool, args = params.name, params.arguments
         principal = self.cfg.sessions.resolve(_bearer(ctx))
-        base = {"tool": tool, "args_sha256": hashlib.sha256(canonical(args or {})).hexdigest()}
+        encodable = _encodable(tool) and _encodable(args or {})
+        base: dict[str, Any] = (
+            {"tool": tool, "args_sha256": hashlib.sha256(canonical(args or {})).hexdigest()}
+            if encodable
+            else {
+                "tool": tool if _encodable(tool) else _unencodable(tool),
+                "args": _unencodable(args),
+            }  # fmt: skip
+        )
 
         def deny(kind: str, reason: str) -> CallToolResult:
             try:
@@ -172,6 +196,8 @@ class Gateway:
 
         if principal is None:
             return deny("auth_failed", "missing or unknown session token")
+        if not encodable:
+            return deny("call_denied", "tool name or arguments cannot be encoded for the log")
 
         identity_fields = find_impersonation_fields(args)
         if identity_fields:
@@ -199,7 +225,13 @@ class Gateway:
             return _deny("audit log unavailable; failing closed")
 
         assert self.upstream is not None
-        result = await self.upstream.call_tool(tool, clean_args)
+        try:
+            result = await self.upstream.call_tool(tool, clean_args)
+        except Exception as e:  # noqa: BLE001 - whatever failed, the outcome is recorded
+            result = CallToolResult(
+                content=[TextContent(type="text", text=f"upstream error: {type(e).__name__}")],
+                is_error=True,
+            )
         result_payload = result.model_dump(mode="json", exclude_none=True)
         try:
             self._log(
