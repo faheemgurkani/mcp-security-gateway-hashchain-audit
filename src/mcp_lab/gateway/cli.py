@@ -9,6 +9,8 @@ import typer
 import yaml
 
 from mcp_lab.gateway.audit import AuditChain, FileAnchor, verify_log
+from mcp_lab.gateway.audit.chain import GENESIS_MAC
+from mcp_lab.gateway.audit.keys import KeyState, KeyStore
 from mcp_lab.gateway.identity import SessionRegistry, hash_token
 from mcp_lab.gateway.identity.session import new_token
 from mcp_lab.gateway.policy import Policy
@@ -23,13 +25,43 @@ def read_key(path: Path) -> bytes:
     return bytes.fromhex(path.read_text().strip())
 
 
-@app.command()
-def keygen(out: Path = typer.Option(..., help="Where to write the hex HMAC key (mode 0600).")):
-    """Generate a 256-bit HMAC key for the audit chain."""
-    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+def gateway_key(path: Path) -> bytes | KeyStore:
+    """A hex key (log format v1) or a forward-secure key-state file (v2)."""
+    return KeyStore(path) if KeyStore.is_state_file(path) else read_key(path)
+
+
+def _write_new(path: Path, text: str) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as f:
-        f.write(secrets.token_hex(32) + "\n")
-    typer.echo(f"wrote {out}")
+        f.write(text)
+
+
+@app.command()
+def keygen(
+    out: Path = typer.Option(..., help="The gateway's key file (mode 0600)."),
+    forward_secure: bool = typer.Option(
+        False,
+        help="Evolve the key after every entry (log format v2): a stolen key cannot change "
+        "entries written before the theft. Needs --verify-key.",
+    ),
+    verify_key: Path | None = typer.Option(
+        None,
+        help="With --forward-secure: where to write k[0] for the verifier. Keep it off "
+        "the gateway host; the gateway never needs it again.",
+    ),
+):
+    """Generate a 256-bit key for the audit chain."""
+    k0 = secrets.token_bytes(32)
+    if not forward_secure:
+        _write_new(out, k0.hex() + "\n")
+        typer.echo(f"wrote {out}")
+        return
+    if verify_key is None:
+        raise typer.BadParameter("--forward-secure needs --verify-key")
+    _write_new(verify_key, k0.hex() + "\n")
+    _write_new(out, "")
+    KeyStore(out).save(KeyState(0, k0, GENESIS_MAC))
+    typer.echo(f"wrote {out} (gateway key state) and {verify_key} (verification key k[0])")
 
 
 @app.command("issue-token")
@@ -53,7 +85,9 @@ def issue_token(
 def serve(
     upstream: str = typer.Option(..., help="Command that starts the stdio MCP tool server."),
     sessions: Path = typer.Option(...),
-    key_file: Path = typer.Option(...),
+    key_file: Path = typer.Option(
+        ..., help="Hex key, or a forward-secure key-state file from keygen --forward-secure."
+    ),
     log: Path = typer.Option(Path("audit.jsonl")),
     anchor: Path | None = typer.Option(None, help="Log-head anchor file (outside agent reach)."),
     policy: Path = typer.Option(DEFAULT_POLICY),
@@ -83,7 +117,7 @@ def serve(
         upstream_command=upstream,
         policy=Policy.from_yaml(policy),
         sessions=SessionRegistry.from_yaml(sessions),
-        chain=AuditChain(log, read_key(key_file), FileAnchor(anchor) if anchor else None),
+        chain=AuditChain(log, gateway_key(key_file), FileAnchor(anchor) if anchor else None),
         heartbeat_s=heartbeat,
         upstream_env=dict(kv.split("=", 1) for kv in upstream_env) or None,
         upstream_token=upstream_token_file.read_text().strip() if upstream_token_file else None,
@@ -97,7 +131,9 @@ def serve(
 @app.command()
 def verify(
     log: Path,
-    key_file: Path = typer.Option(...),
+    key_file: Path = typer.Option(
+        ..., help="The hex key; for a forward-secure log, the verification key k[0]."
+    ),
     anchor: Path | None = typer.Option(None),
     max_gap_ms: int | None = typer.Option(None, help="Flag silences longer than this."),
     as_json: bool = typer.Option(False, "--json"),
