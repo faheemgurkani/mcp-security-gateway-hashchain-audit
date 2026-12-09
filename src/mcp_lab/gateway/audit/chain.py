@@ -30,9 +30,11 @@ from typing import Any
 
 from mcp_lab.gateway.audit.anchor import FileAnchor, Head
 from mcp_lab.gateway.audit.canonical import canonical, jsonl_line
+from mcp_lab.gateway.audit.keys import KeyState, KeyStore, evolve, mac_key
 
 GENESIS_MAC = "0" * 64
-FORMAT_VERSION = 1
+FORMAT_VERSION = 1  # one fixed HMAC key
+FORWARD_SECURE_VERSION = 2  # a key that evolves after every entry (keys.py)
 
 
 class AuditWriteError(RuntimeError):
@@ -48,16 +50,25 @@ class AuditChain:
     def __init__(
         self,
         path: str | os.PathLike[str],
-        key: bytes,
+        key: bytes | KeyStore,
         anchor: FileAnchor | None = None,
     ):
-        if len(key) < 32:
-            raise ValueError("HMAC key must be at least 32 bytes")
         self.path = Path(path)
-        self._key = key
         self._anchor = anchor
         self._lock = threading.Lock()
-        self._seq, self._prev_mac, mismatch = self._resume()
+        self._store: KeyStore | None = key if isinstance(key, KeyStore) else None
+        if self._store is not None:
+            self._key = b""
+            self._state: KeyState | None = self._store.load()
+            if len(self._state.key) < 32:
+                raise ValueError("HMAC key must be at least 32 bytes")
+            self._seq, self._prev_mac, mismatch = self._resume_forward_secure()
+        else:
+            assert isinstance(key, bytes)
+            if len(key) < 32:
+                raise ValueError("HMAC key must be at least 32 bytes")
+            self._key, self._state = key, None
+            self._seq, self._prev_mac, mismatch = self._resume()
         if mismatch is not None:
             self.append("resume_mismatch", mismatch)
 
@@ -115,6 +126,55 @@ class AuditChain:
         }
         return head.seq + 1, head.mac, evidence
 
+    def _last_entry(self) -> dict[str, Any] | None:
+        if not self.path.exists():
+            return None
+        lines = [x for x in self.path.read_bytes().split(b"\n") if x.strip()]
+        if not lines:
+            return None
+        try:
+            entry = json.loads(lines[-1])
+            return entry if isinstance(entry, dict) else {}
+        except ValueError:
+            return {}
+
+    def _resume_forward_secure(self) -> tuple[int, str, dict[str, Any] | None]:
+        """v2 restart: the key state says where the chain must continue.
+
+        The gateway cannot check the tail's MAC (that key is gone), so it checks that the
+        tail is the entry its key state says it wrote last. Whatever the log says, the
+        next entry is MACed with the key for the state's index: a log cut below that
+        index can be continued only with a key that does not match its seqs.
+        """
+        assert self._state is not None and self._store is not None
+        s = self._state
+        tail = self._last_entry()
+        head = self._anchor.read() if self._anchor is not None else None
+        ok = False
+        if not tail:
+            ok = tail is None and s.index == 0
+        elif (tail.get("seq"), tail.get("mac")) == (s.index - 1, s.last_mac):
+            ok = True
+        elif tail.get("seq") == s.index and tail.get("prev_mac") == s.last_mac:
+            try:  # crash after the log write, before the key update: finish the update
+                ok = compute_mac(mac_key(s.key), tail) == tail.get("mac")
+            except (ValueError, TypeError, OverflowError):
+                ok = False
+            if ok:
+                s = KeyState(s.index + 1, evolve(s.key), str(tail["mac"]))
+                self._store.save(s)
+                self._state = s
+        if ok and head is not None and tail:
+            ok = head.seq == tail["seq"] - 1 or (head.seq, head.mac) == (tail["seq"], tail["mac"])
+        if ok:
+            return s.index, s.last_mac, None
+        evidence = {
+            "key_index": s.index,
+            "anchor": None if head is None else {"seq": head.seq, "mac": head.mac},
+            "log_tail": None if not tail else {"seq": tail.get("seq"), "mac": tail.get("mac")},
+        }
+        return s.index, s.last_mac, evidence
+
     @property
     def head(self) -> Head | None:
         return None if self._seq == 0 else Head(seq=self._seq - 1, mac=self._prev_mac)
@@ -123,8 +183,9 @@ class AuditChain:
         self, type_: str, payload: dict[str, Any], session: str | None = None
     ) -> dict[str, Any]:
         with self._lock:
+            fs = self._state
             entry: dict[str, Any] = {
-                "v": FORMAT_VERSION,
+                "v": FORMAT_VERSION if fs is None else FORWARD_SECURE_VERSION,
                 "seq": self._seq,
                 "ts_ms": time.time_ns() // 1_000_000,  # integer: no float formatting ambiguity
                 "type": type_,
@@ -132,8 +193,8 @@ class AuditChain:
                 "payload": payload,
                 "prev_mac": self._prev_mac,
             }
-            entry["mac"] = compute_mac(self._key, entry)
             try:
+                entry["mac"] = compute_mac(self._key if fs is None else mac_key(fs.key), entry)
                 line = jsonl_line(entry) + b"\n"
                 fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
                 try:
@@ -141,6 +202,10 @@ class AuditChain:
                     os.fsync(fd)
                 finally:
                     os.close(fd)
+                if fs is not None:
+                    assert self._store is not None
+                    self._state = KeyState(fs.index + 1, evolve(fs.key), entry["mac"])
+                    self._store.save(self._state)
                 if self._anchor is not None:
                     self._anchor.write(Head(seq=entry["seq"], mac=entry["mac"]))
             except (OSError, TypeError, ValueError) as e:

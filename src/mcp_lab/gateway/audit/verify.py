@@ -13,6 +13,7 @@ Checks, in order of what an attacker might try:
 - ``truncated``     anchor head is beyond the end of the log, or disagrees with it
 - ``anchor_mismatch`` the log is longer than the anchor head, and the entry at the
                     anchor's seq does not have the anchor's MAC
+- ``mixed_versions`` v1 (fixed key) and v2 (forward-secure) entries in one log
 - ``resume_mismatch`` the gateway restarted on a log that disagreed with its anchor
                     (the entry records both heads)
 - ``time_gap``      no entry (not even a heartbeat) for longer than ``max_gap_ms``:
@@ -29,7 +30,12 @@ from typing import Any
 
 from mcp_lab.gateway.audit.anchor import Head
 from mcp_lab.gateway.audit.canonical import jsonl_line
-from mcp_lab.gateway.audit.chain import GENESIS_MAC, compute_mac
+from mcp_lab.gateway.audit.chain import FORWARD_SECURE_VERSION, GENESIS_MAC, compute_mac
+from mcp_lab.gateway.audit.keys import Deriver
+
+# A v2 entry's key is derived by walking forward from k[0]; refuse absurd seqs (a
+# hostile line could otherwise make the verifier evolve a key 10^15 times).
+MAX_SEQ_JUMP = 10_000_000
 
 # Anything a hostile line can make the parser or the encoder raise.
 _BAD = (ValueError, KeyError, TypeError, OverflowError)
@@ -99,6 +105,16 @@ def verify_log(
     prev_ts: int | None = None
     last: dict | None = None
     macs: dict[int, str] = {}
+    deriver = Deriver(key)
+    versions: set[Any] = set()
+    mixed = False
+
+    def mac_of(entry: dict[str, Any], seq: int) -> str:
+        if entry.get("v") != FORWARD_SECURE_VERSION:
+            return compute_mac(key, entry)
+        if seq < 0 or seq > max(expected_seq, 0) + MAX_SEQ_JUMP:
+            return ""  # never matches: reported as mac_mismatch
+        return compute_mac(deriver.mac_key(seq), entry)
 
     with open(path, "rb") as f:
         lines = f.read().split(b"\n")
@@ -112,11 +128,16 @@ def verify_log(
         try:
             entry, problems = parse_line(raw)
             seq = int(entry["seq"])
-            mac = compute_mac(key, entry)
+            mac = mac_of(entry, seq)
         except _BAD as e:
             report.issues.append(Issue(lineno, None, "bad_json", str(e)[:200]))
             continue
         report.entries += 1
+        versions.add(entry.get("v"))
+        if len(versions) > 1 and not mixed:
+            mixed = True
+            versions_str = ", ".join(sorted(map(str, versions)))
+            report.issues.append(Issue(lineno, seq, "mixed_versions", f"versions {versions_str}"))
 
         if mac != entry.get("mac"):
             report.issues.append(Issue(lineno, seq, "mac_mismatch", "entry content altered"))
