@@ -64,10 +64,18 @@ assuming them.
 | A10 | Rug pull (tool definition changes) | ASI04 | tool-definition pinning | — |
 | A11 | Spoof a log entry | ASI10 | HMAC chain | key is out of agent reach |
 | A12 | Rewrite the log and recompute the chain with the published algorithm | ASI10 | a secret in the chain (HMAC) or a signature that the verifier checks | key is out of agent reach |
+| A13 | Edit an entry with a duplicate key (last-wins verifier, first-wins reader) | ASI10 | verifier checks the exact canonical bytes and rejects duplicate keys | log readers are told to do the same |
+| A14 | Cut the tail, then a routine restart | ASI10 | restart continues from the anchor, not the log tail, and logs `resume_mismatch` | anchor (or v2 key state) out of agent reach |
+| A15 | Hide a call from line readers (raw U+2028 in an argument) | ASI10 | separators escaped in the log line; verifier rejects raw ones | readers split on `\n` |
+| A16 | Probe without a trace (arguments RFC 8785 cannot encode) | ASI03 | every attempt is logged; unencodable values replaced by a digest | — |
 
 A12 is what separates a keyed or signed log from a plain hash chain: a SHA-256
 chain with no secret can be recomputed by anyone who can write the file, so it
 proves consistency, not authorship (`scorecard-external.md`).
+
+A13–A16 were added in 0.4.0, when this project's own claims were re-tested as if they
+were false (epic #25). Before the fixes, 0.3.0 left A15 and A16 undetected even in the
+isolated profile, and A13 and A14 in the breach profile.
 
 A7–A10 are enforced at the gateway regardless of deployment. A1–A3, A5, A11, A12
 depend on keeping the key, anchor and gateway process out of the agent's reach;
@@ -80,13 +88,19 @@ each attack's actual outcome across three deployment profiles.
   happened. Fail-closed covers the request, not the irreversible effect.
 - **A key-holding attacker can forge a consistent chain**, including heartbeats,
   if it can also stop and restart the gateway. Only isolation prevents this; the
-  cryptography alone does not. (Ed25519 with the private key held off-host, and
+  cryptography alone does not. Forward-secure keys (format v2, D-027) narrow it:
+  a key read at entry *i* cannot change entries before *i*, but entries after the
+  theft, and a tail cut with no later entry, remain forgeable. (Ed25519 with the private key held off-host, and
   a cosigned/witnessed checkpoint, raise this bar — see the roadmap.)
 - **Completeness is architectural, not cryptographic.** A hash chain proves
   integrity of what was logged, never that everything was logged. Only a gateway
   the agent cannot bypass delivers completeness.
 - **HMAC is symmetric**: verifying requires the signing key, so third parties
   can't verify without being able to forge. Public-key signing is the fix.
+- **Readers can disagree with the verifier.** The verifier now checks bytes, but a
+  log copied into a tool that parses JSON differently (first-wins duplicate keys,
+  `splitlines()`, doubles for integers) can still show something else if that tool
+  reads an unverified copy.
 - The demo tools, policy and attack set are illustrative, not exhaustive.
 
 ## Mapping to frameworks

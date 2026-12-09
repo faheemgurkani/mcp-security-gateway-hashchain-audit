@@ -20,15 +20,16 @@ authenticate → reject identity fields → pin check → policy → validate
 | `policy/engine.py` + `policy.yaml` | Default-deny, role → allowed tool globs. Policy hash logged at start. |
 | `policy/pinning.py` | Fingerprints tool definitions at start; quarantines changed or newly-appearing tools (rug-pull defence). |
 | `validation/rules.py` | A JSON Schema per tool: from `--arg-rules` (operator), else the tool's own `inputSchema` pinned at startup, else deny. Object schemas closed to undeclared fields; no coercion (D-019). |
-| `audit/canonical.py` | RFC 8785 canonical JSON, so hashing is deterministic. |
-| `audit/chain.py` | Append-only JSONL; each entry `{seq, ts_ms, type, session, payload, prev_mac, mac}`, `mac = HMAC-SHA256(key, JCS(entry\mac))`. fsync per write; `AuditWriteError` → fail closed. |
+| `audit/canonical.py` | RFC 8785 canonical JSON, so hashing is deterministic; `jsonl_line` is the one valid on-disk form of an entry (RFC 8785 with U+2028, U+2029 and U+0085 escaped). |
+| `audit/chain.py` | Append-only JSONL; each entry `{v, seq, ts_ms, type, session, payload, prev_mac, mac}`, `mac = HMAC-SHA256(key, JCS(entry\mac))`. fsync per write; `AuditWriteError` → fail closed. On restart it continues only from a tail that is authentic and agrees with the anchor; otherwise from the anchor head, after a `resume_mismatch` entry (D-027, #12). |
+| `audit/keys.py` | Log format v2: forward-secure keys. The key evolves after every entry; the gateway keeps only `(index, k[index], last_mac)`, and the operator keeps `k[0]` for the verifier (D-027). |
 | `audit/anchor.py` | Atomic external store of the latest `(seq, mac)`; catches truncation. |
-| `audit/heartbeat.py` | Periodic entries; a gap means the gateway was down. |
-| `audit/verify.py` | Standalone verifier: `mac_mismatch`, `seq_gap`, `broken_link`, `truncated`, `time_gap`. |
+| `audit/heartbeat.py` | Periodic entries; a gap means the gateway was down. Survives failed writes and records the outage (`log_write_outage`). |
+| `audit/verify.py` | Standalone verifier: `mac_mismatch`, `seq_gap`, `broken_link`, `truncated`, `time_gap`, and since 0.4.0 `duplicate_key`, `non_canonical`, `bad_json`, `anchor_mismatch`, `resume_mismatch`, `mixed_versions`. It checks the bytes on disk, not just the parsed entry. |
 | `proxy/gateway.py` | Wires the pipeline; wraps the SDK's HTTP app lifespan around the upstream client, `proxy_start` entry and heartbeat task. |
 | `cli.py` | `keygen`, `issue-token`, `serve`, `verify`. |
 
-Design decisions and rationale: `docs/notes/decisions.md` (D-005…D-018).
+Design decisions and rationale: `docs/notes/decisions.md` (D-005…D-018, D-026…D-028).
 
 ## mcp-lab (`src/mcp_lab/`), installable
 

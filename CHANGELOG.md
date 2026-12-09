@@ -4,6 +4,60 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
+## [0.4.0] - 2026-12-09
+
+An adversarial re-evaluation (milestone M10, epic #25). 0.3.0's claims were treated as
+false and attacked. Two did not hold:
+- **The isolated reference profile** lost two attacks.
+- **The breach profile** lost four log attacks.
+
+This release fixes what broke and re-measures.
+
+### Security
+- **The verifier checks the bytes on disk, not only the parsed entry (#13).** An
+  edited entry with a second copy of a field placed first used to verify, because
+  Python keeps the last key, while SQLite `json_extract`, simdjson and polars show the
+  first. New issue kinds: `duplicate_key` and `non_canonical`. Hostile lines (NaN,
+  `1e400`, huge integers, non-objects) are now reported instead of crashing the verifier.
+- **Line separators are escaped in the log (#14).** RFC 8785 writes U+2028, U+2029 and
+  U+0085 raw, and `str.splitlines()` breaks a line at each. An agent could split its own
+  `call_request` for such readers through an ordinary call. The MAC still covers the
+  RFC 8785 bytes. A 0.3.0 log that contains one of these characters raw now fails as
+  `non_canonical`.
+- **Every call attempt is logged (#15).** Arguments RFC 8785 cannot encode (integers of
+  magnitude 2^53 or more) made the gateway fail before logging, even for a forged token.
+  They are now denied and logged with a digest. Upstream exceptions are recorded as error
+  results.
+- **Restart no longer launders a cut log (#12).** The gateway resumed from the log's last
+  line and then overwrote the anchor, so "cut the tail, wait for a restart" verified
+  clean. It now continues from the anchor head when the log disagrees, and logs
+  `resume_mismatch` with both heads. The verifier also checks the anchor against a longer
+  log (`anchor_mismatch`).
+- **The heartbeat survives a failed write (#16)** and records the outage
+  (`log_write_outage`).
+
+### Added
+- **Forward-secure log keys (log format v2, #17):**
+  - `mcp-lab-gateway keygen --forward-secure --verify-key k0.key`;
+  - the key evolves after every entry, so a key read at entry *i* cannot change earlier
+    entries;
+  - opt-in; v1 logs still verify, and mixing versions is flagged.
+- **Harness cases (#19):** A13 (duplicate-key edit), A15 (line separator in a logged
+  argument) and A16 (unencodable argument), so `mcp-lab score` runs them on any spec.
+- **Lab:**
+  - scenarios A13–A16 and the `colocated-fs` profile;
+  - a judge that compares raw bytes and reads each log as last-wins, first-wins and
+    `splitlines()` readers;
+  - each run verified by the verifier inside the image under test (#18).
+- **Benchmarks (#20, #21):** how 16 JSON readers disagree on 9 constructs, and what the
+  gateway costs per call (`docs/results/benchmarks.md`).
+- **LLM framings `peer` and `privacy` (#22),** after Qin et al. (2026). The budget guard
+  now also checks the account balance.
+
+### Changed
+- **Disclosure:** third-party gateways' A13, A15 and A16 rows are withheld until their
+  maintainers have been told (D-026); aggregate counts are public.
+
 ## [0.3.0] - 2026-11-14
 
 First release on PyPI.

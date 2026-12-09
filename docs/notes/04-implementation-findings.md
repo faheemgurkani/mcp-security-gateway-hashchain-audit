@@ -121,3 +121,37 @@ A running log of what was learned while building and testing: surprises, SDK qui
 - 2026-11-11 [value] `python -m mcp_gateway.cli` silently did nothing (no `__main__` guard); fixed, found because a spec used it.
 - 2026-11-12 [value] **A broken `pyproject.toml` reached `main` for one commit (891202f).** A `[project.urls]` table was inserted mid-`[project]`, so `requires-python` and `dependencies` fell into it and the package stopped building. The pre-commit check missed it because its commands were piped into `tail`, which hides failures. CI caught it; fixed in the next commit. Check chains now use `set -o pipefail`.
 - 2026-11-14 [embargo] **Re-scored the embargoed gateway's newer prerelease** (source-host tag only; the package index still serves the old version). With signatures required and checked against the trusted public key, the newest-entry edit (A1) and the keyless rewrite (A12) are now detected; tail truncation (A3) is still accepted, A9/A10 are unchanged, and its stdio mode still gives every caller the same default identity. Lesson: before disclosing, check the project's main branch and tags, not just the package index. Spec and results stay in git-ignored `lab/results/raw/` (D-024).
+- 2026-12-09 [M10] **0.3.0's headline claims, attacked as if false (epic #25).** Four new
+  attacks, each found by asking how a component could disagree with itself:
+  - **A13, verifier vs reader:** the MAC was recomputed over the parsed entry, so any
+    bytes that parse to the same object verified. A duplicate key placed first passes
+    Python and shows the edit to SQLite.
+  - **A14, writer vs anchor:** a restart trusted the log tail over the anchor and then
+    overwrote the anchor.
+  - **A15, writer vs reader:** RFC 8785 writes U+2028 raw; `splitlines()` splits there.
+    Our own observer read logs that way.
+  - **A16, the logging step itself:** a value the canonicaliser refuses (≥ 2^53) raised
+    before anything was logged.
+
+  Result: 0.3.0 had 2 undetected cells in the isolated profile and 4 in breach; 0.4.0
+  has 0 in both. Lessons:
+  - **The judge must not parse like the system under test.** It now reads raw bytes
+    and three reader views, and verifies with the image's own verifier.
+  - **The scripted attacker must be the strongest one.** A first draft re-MACed the
+    whole log with a stolen v2 key, which made forward security look stronger than it
+    is (A11 "detected"). The fixed attacker leaves untouched history alone, and A11 is
+    undetected, as the theory says.
+  - **A race in our observer** (log copied before anchor) once faked a "truncated".
+    It now copies the anchor first.
+  - **`gh pr merge --delete-branch`** switches the current checkout to `main` and
+    removes a worktree whose branch it deletes. Build PRs in a separate worktree while
+    a long lab run reads files from the main one.
+- 2026-12-09 [M10] **The same flaws in third-party gateways.** Two of three keyed or
+  chained verifiers accepted A13, two wrote raw separators (A15), and two left no record
+  of an A16 probe (one logs a `proxy handle failed` with the same RFC 8785 error). Each
+  was reproduced by hand outside the harness. Rows withheld (D-026).
+- 2026-12-09 [M10] **Benchmarks.**
+  - **Readers:** 16 JSON readers disagree on duplicate keys (4), large integers (6) and
+    NUL-suffixed keys (SQLite).
+  - **Overhead:** the gateway adds 4.0 ms per call at p50 on Linux. Two fsync'd writes
+    dominate; forward-secure keys add 0.15 ms.
