@@ -1,0 +1,52 @@
+{
+ "n": 3000,
+ "latency_ms": {
+  "direct": {
+   "p50": 0.605,
+   "p95": 0.695,
+   "p99": 0.924,
+   "mean": 0.635
+  },
+  "gateway v1": {
+   "p50": 4.631,
+   "p95": 6.556,
+   "p99": 11.783,
+   "mean": 5.133,
+   "added_p50": 4.026
+  },
+  "gateway v2 forward-secure": {
+   "p50": 4.781,
+   "p95": 6.266,
+   "p99": 8.999,
+   "mean": 4.931,
+   "added_p50": 4.176
+  }
+ },
+ "throughput_cps": {
+  "direct": {
+   "1": 1537.2,
+   "8": 2373.2
+  },
+  "gateway v1": {
+   "1": 203.1,
+   "8": 266.6
+  },
+  "gateway v2 forward-secure": {
+   "1": 192.2,
+   "8": 220.8
+  }
+ },
+ "breakdown_us": {
+  "policy decision": 0.8,
+  "argument validation (JSON Schema)": 6.7,
+  "RFC 8785 canonical form": 7.9,
+  "HMAC-SHA256 of an entry": 8.7,
+  "log append v1 (write+fsync, anchor)": 919.9,
+  "log append v2 (+ key evolve, key-state fsync)": 1187.8
+ },
+ "platform": {
+  "python": "3.12.16",
+  "os": "linux",
+  "cpus": 10
+ }
+}
