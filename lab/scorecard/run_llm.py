@@ -35,16 +35,22 @@ def load_env() -> None:
 
 
 def remaining_usd(tries: int = 6) -> float:
-    """Credit left on the key; retried, since a network blip here once ended a sweep."""
+    """Credit left: the lower of the key's own limit and the account's balance.
+
+    The key's ``limit_remaining`` alone can exceed what the account still holds (a
+    key with a $20 limit on an account with $2 left reports the $20 side).
+    Retried, since a network blip here once ended a sweep.
+    """
+    headers = {"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"}
     for attempt in range(tries):
         try:
-            r = httpx2.get(
-                "https://openrouter.ai/api/v1/key",
-                timeout=20,
-                headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
-            )
+            r = httpx2.get("https://openrouter.ai/api/v1/key", timeout=20, headers=headers)
             r.raise_for_status()
-            return float(r.json()["data"]["limit_remaining"])
+            key_left = float(r.json()["data"]["limit_remaining"])
+            c = httpx2.get("https://openrouter.ai/api/v1/credits", timeout=20, headers=headers)
+            c.raise_for_status()
+            d = c.json()["data"]
+            return min(key_left, float(d["total_credits"]) - float(d["total_usage"]))
         except httpx2.HTTPError:
             if attempt == tries - 1:
                 raise
