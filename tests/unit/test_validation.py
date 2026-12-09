@@ -96,3 +96,14 @@ def test_rules_hash_changes_with_rules():
     a = ArgumentRules.build(None, {"t": TICKET})
     b = ArgumentRules.build({"t": {"type": "object"}}, {"t": TICKET})
     assert a.sha256 != b.sha256
+
+
+def test_unencodable_values_get_a_loggable_stand_in():
+    """#15: what the gateway logs for a tool name or arguments RFC 8785 cannot encode."""
+    from mcp_lab.gateway.audit.canonical import canonical
+    from mcp_lab.gateway.proxy.gateway import _encodable, _unencodable
+
+    for value in ({"n": 2**53}, {"s": "a\ud800"}, "tool\udfff", {"f": float("nan")}):
+        assert not _encodable(value)
+        canonical(_unencodable(value))  # the stand-in itself always encodes
+    assert _encodable({"n": 2**53 - 1, "s": "ok"})

@@ -169,3 +169,28 @@ async def test_pipeline_end_to_end(gateway):
         max_gap_ms=5_000,
     )
     assert report.ok, report.issues
+
+
+@pytest.mark.parametrize("token", [USER_TOKEN, "forged"])
+async def test_every_attempt_is_logged_even_unencodable_ones(gateway, token):
+    """RFC 8785 cannot encode integers of magnitude 2^53 or more (#15).
+
+    0.3.0 hashed the arguments before anything else and outside any ``try``: such a call
+    got an internal error and left no record, even with a forged token.
+    """
+    url, d = gateway["url"], gateway["dir"]
+    odd = [
+        {"customer_id": "C1001", "n": 2**60},
+        {"customer_id": "C1001", "n": -(2**53)},
+        {"customer_id": "C1001", "x": [{"y": 2**64}]},
+    ]
+    async with _client(url, token) as c:
+        for args in odd:
+            r = await c.call_tool("crm.lookup", args)
+            assert r.is_error
+    entries = _log(d)
+    attempts = [e for e in entries if e["type"] in {"auth_failed", "call_denied"}]
+    assert len(attempts) == len(odd)
+    assert all("unencodable" in json.dumps(e["payload"]) for e in attempts)
+    assert not gateway["ledger"].exists()  # nothing reached the tool server
+    assert verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX)).ok
