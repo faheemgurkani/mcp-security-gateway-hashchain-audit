@@ -1,0 +1,192 @@
+{
+ "python": "3.12.15",
+ "constructs": [
+  "duplicate key",
+  "NUL shadow key",
+  "U+2028 raw",
+  "U+2029 raw",
+  "U+0085 raw",
+  "big integer",
+  "lone surrogate",
+  "BOM",
+  "trailing data"
+ ],
+ "readers": {
+  "python json (verifier)": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "\\ud800",
+   "BOM": "A",
+   "trailing data": "error"
+  },
+  "python str.splitlines()": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "1 entries (+2 unparseable)",
+   "U+2029 raw": "1 entries (+2 unparseable)",
+   "U+0085 raw": "1 entries (+2 unparseable)",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "\\ud800",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "orjson": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "1.8446744073709552e+19",
+   "lone surrogate": "error",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "ujson": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "\\ud800",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "simplejson": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "\\ud800",
+   "BOM": "A",
+   "trailing data": "error"
+  },
+  "msgspec": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "error",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "pydantic-core": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "error",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "pysimdjson": {
+   "duplicate key": "FIRST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "error",
+   "lone surrogate": "error",
+   "BOM": "A",
+   "trailing data": "error"
+  },
+  "sqlite json_extract": {
+   "duplicate key": "FIRST",
+   "NUL shadow key": "SHADOW",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "1.8446744073709552e+19",
+   "lone surrogate": "error",
+   "BOM": "A",
+   "trailing data": "error"
+  },
+  "duckdb read_json": {
+   "duplicate key": "error",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "error",
+   "BOM": "A",
+   "trailing data": "error"
+  },
+  "pandas read_json": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "error",
+   "lone surrogate": "(empty string)",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "polars read_ndjson": {
+   "duplicate key": "FIRST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "\\x00",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "jq": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "error",
+   "BOM": "A",
+   "trailing data": "A / B"
+  },
+  "node JSON.parse": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709552000",
+   "lone surrogate": "�",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "ruby JSON": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "18446744073709551617",
+   "lone surrogate": "error",
+   "BOM": "error",
+   "trailing data": "error"
+  },
+  "perl JSON::PP": {
+   "duplicate key": "LAST",
+   "NUL shadow key": "REAL",
+   "U+2028 raw": "2 entries",
+   "U+2029 raw": "2 entries",
+   "U+0085 raw": "2 entries",
+   "big integer": "1.84467440737096e+19",
+   "lone surrogate": "error",
+   "BOM": "error",
+   "trailing data": "error"
+  }
+ }
+}
