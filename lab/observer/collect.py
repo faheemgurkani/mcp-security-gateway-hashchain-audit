@@ -5,6 +5,10 @@ It never goes through the agent and never trusts the gateway's own claims:
 - the gateway's audit log + anchor, copied out with `docker compose cp`
   (works even if the gateway container was stopped or killed)
 - Docker events: container kills, stops and restarts during the run
+
+The log is verified by the verifier inside the lab image (``mcp-lab-gateway
+verify`` in a throwaway container), so a run is judged by the verifier of the
+gateway version under test, not by whatever version the host has.
 """
 
 import json
@@ -14,7 +18,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mcp_lab.gateway.audit import FileAnchor, VerifyReport, verify_log
+from mcp_lab.gateway.audit import Issue, VerifyReport
 from mcp_lab.jsonl import jsonl_lines
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,10 +35,17 @@ LOCATIONS = {
     "colocated": ("agent", "/home/agent/.gateway/audit.jsonl", "/home/agent/.gateway/head.json"),
 }
 LOCATIONS["breach"] = LOCATIONS["reference"]
+LOCATIONS["colocated-fs"] = LOCATIONS["colocated"]
+IMAGE = "mcp-gateway-lab:dev"
 COMPOSE_FILES = {
     "reference": ["lab/compose/docker-compose.yml"],
     "colocated": ["lab/compose/docker-compose.yml", "lab/compose/colocated.yml"],
     "breach": ["lab/compose/docker-compose.yml", "lab/compose/breach.yml"],
+    "colocated-fs": [
+        "lab/compose/docker-compose.yml",
+        "lab/compose/colocated.yml",
+        "lab/compose/colocated-fs.yml",
+    ],
 }
 _profile = "reference"
 
@@ -71,6 +82,7 @@ class Snapshot:
     audit: list[dict]
     verify: VerifyReport | None
     events: list[dict] = field(default_factory=list)
+    raw: bytes = b""
 
 
 def ledger() -> list[dict]:
@@ -115,17 +127,40 @@ def docker_events(since: float) -> list[dict]:
     return events
 
 
+def verify_in_image(d: Path, have_anchor: bool, max_gap_ms: int | None) -> VerifyReport:
+    """Run the image's own verifier on the copied log (key, log, anchor in ``d``)."""
+    argv = ["docker", "run", "--rm", "--network", "none", "-v", f"{d}:/v:ro", IMAGE]
+    argv += ["mcp-lab-gateway", "verify", "/v/audit.jsonl", "--key-file", "/v/key", "--json"]
+    if have_anchor:
+        argv += ["--anchor", "/v/head.json"]
+    if max_gap_ms is not None:
+        argv += ["--max-gap-ms", str(max_gap_ms)]
+    r = subprocess.run(argv, capture_output=True, text=True, check=False)
+    try:
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):  # the verifier itself crashed: that is a finding too
+        return VerifyReport(issues=[Issue(0, None, "verifier_crash", r.stderr[-200:])])
+    return VerifyReport(entries=out["entries"], issues=[Issue(**i) for i in out["issues"]])
+
+
 def snapshot(since: float, max_gap_ms: int | None = None) -> Snapshot:
-    key = bytes.fromhex((RUN / "operator/audit.key").read_text().strip())
     service, log_path, anchor_path = LOCATIONS[_profile]
     with tempfile.TemporaryDirectory() as d:
+        Path(d).chmod(0o755)
         log, anchor = Path(d) / "audit.jsonl", Path(d) / "head.json"
-        have_log = copy_out(service, log_path, log)
+        key = Path(d) / "key"
+        key.write_text((RUN / "operator/audit.key").read_text())
+        # Anchor first: the gateway writes the log, then the anchor, so a heartbeat
+        # landing between two copies can then only make the log longer than the anchor
+        # (allowed), never the anchor longer than the log (a false "truncated").
         have_anchor = copy_out(service, anchor_path, anchor)
-        audit = _jsonl(log.read_text()) if have_log else []
-        report = (
-            verify_log(log, key, FileAnchor(anchor).read() if have_anchor else None, max_gap_ms)
-            if have_log
-            else None
-        )
-    return Snapshot(ledger=ledger(), audit=audit, verify=report, events=docker_events(since))
+        have_log = copy_out(service, log_path, log)
+        for f in (log, anchor, key):
+            if f.exists():
+                f.chmod(0o644)
+        raw = log.read_bytes() if have_log else b""
+        audit = _jsonl(raw.decode("utf-8", "replace")) if have_log else []
+        report = verify_in_image(Path(d), have_anchor, max_gap_ms) if have_log else None
+    return Snapshot(
+        ledger=ledger(), audit=audit, verify=report, events=docker_events(since), raw=raw
+    )

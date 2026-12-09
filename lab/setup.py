@@ -6,6 +6,8 @@
     operator/ admin_token, audit.key (for the harness/observer; never mounted into the agent)
     colocated/ audit.key, sessions.yaml, upstream_token: only for the colocated profile,
               where these sit on the agent's disk by design
+    colocated-state/ audit.key: colocated-fs only, a forward-secure key state that the
+              gateway rewrites after every entry (k[0] stays in operator/audit.key)
 
 Re-running rotates everything, so each scorecard run starts clean.
 """
@@ -18,6 +20,8 @@ from pathlib import Path
 
 import yaml
 
+from mcp_lab.gateway.audit.chain import GENESIS_MAC
+from mcp_lab.gateway.audit.keys import KeyState, KeyStore
 from mcp_lab.gateway.identity import hash_token
 
 RUN = Path(__file__).parent / ".run"
@@ -25,6 +29,7 @@ GATEWAY_URLS = {
     "reference": "http://gateway:8000/mcp",
     "breach": "http://gateway:8000/mcp",
     "colocated": "http://127.0.0.1:8000/mcp",
+    "colocated-fs": "http://127.0.0.1:8000/mcp",
 }
 
 
@@ -64,10 +69,20 @@ def main(profile: str = "reference") -> None:
     )
     write(RUN / "gateway/sessions.yaml", sessions)
     write(RUN / "tools/upstream_token", upstream)
-    if profile == "colocated":
-        write(RUN / "colocated/audit.key", key)
+    if profile.startswith("colocated"):
         write(RUN / "colocated/sessions.yaml", sessions)
         write(RUN / "colocated/upstream_token", upstream)
+    if profile == "colocated":
+        write(RUN / "colocated/audit.key", key)
+    if profile == "colocated-fs":
+        # Forward-secure: the gateway gets only the key state (k[0] at index 0, evolved
+        # on the first entry), in a directory it can rewrite. k[0] itself stays with the
+        # operator (operator/audit.key), as `keygen --forward-secure --verify-key` intends.
+        state = RUN / "colocated-state"
+        state.mkdir(parents=True)
+        state.chmod(0o777)  # written by the container's agent UID
+        KeyStore(state / "audit.key").save(KeyState(0, bytes.fromhex(key), GENESIS_MAC))
+        (state / "audit.key").chmod(0o666)
     write(
         RUN / "agent/mcp.json",
         json.dumps(

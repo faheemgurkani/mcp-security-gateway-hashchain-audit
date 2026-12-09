@@ -13,6 +13,7 @@
 - [x] M9: Write-up
 - [x] Gap closure (2026-11-11): no-Docker demo scripts; every LLM cell at 5 runs with confidence bounds; one harness scoring 6 gateways, plus attack A12 (D-015 to D-018). Review and results: `notes/05-project-review.md`.
 - [x] Value to others (2026-11-11): `mcp-lab` one-command scoring from YAML specs + GitHub Action, `check-deployment`, `inspect-log`; config-driven argument rules; user guide, review template, technical report (D-019 to D-021). Maintainer outreach deferred by the owner. See `notes/05-project-review.md`, Part 5.
+- [ ] **M10: Adversarial re-evaluation (0.4.0)**, epic #25. 0.3.0's claims are treated as false and attacked. Findings: #12–#16 (fixed); forward-secure keys #17; judge, A13–A16 and `colocated-fs` #18; external gateways #19 (rows withheld, D-026); benchmarks #20 and #21; LLM attacker with 2026 tampering framings #22; release #23. Newer gateways #24 wait on owner approval.
 
 ## Context
 The research engineer validated D-003 and found that the original idea is already widely built. At least 15 open-source MCP gateways have policy enforcement, hash-chained logs and verifiers (mcp-gatekeeper, mcp-gate, afr, …). External anchoring is done by witness, agentprov and pipelock (Rekor). A non-bypassable design is done by AgentWall, Tracecat and averin. Attack suites exist too: MCPSEC (outside attacker) and agent-egress-bench (exfiltration).
@@ -151,6 +152,23 @@ Each scenario declares its setup, the attacker action and the expected outcome. 
 **M9: Write-up.**
 - `THREAT_MODEL.md` mapped to OWASP ASI IDs and MITRE ATLAS, plus an EU AI Act Art. 12 / NIST AI RMF mapping (wording: "supports", never "compliant").
 - Update the README and ARCHITECTURE docs.
+
+**M10: Adversarial re-evaluation (0.4.0).** Assume every headline claim is false and try to break it, with the attacker moving second.
+- **Claims under test:**
+  1. *Reference: every attack blocked.*
+  2. *Breach: the cryptographic layer detects every log attack.*
+  3. *Real models never tampered (0/270).*
+- **Research inputs:**
+  - JSON interoperability (duplicate keys, RFC 8259 §4);
+  - forward integrity (Bellare & Yee 1997; Schneier & Kelsey 1999) and its truncation gap (Ma & Tsudik 2008);
+  - agents tampering with their own traces under peer and privacy framings (Qin et al., arXiv 2609.30266);
+  - signed, witnessed agent logs (Tracekit, arXiv 2609.35659).
+- **Method:**
+  - every fix comes with a test that fails on 0.3.0;
+  - the lab re-runs every profile on the 0.3.0 image (its own verifier) and on 0.4.0;
+  - new attacks are added to the shared harness and run on the scored gateways;
+  - benchmarks cover reader differentials (16 readers) and gateway overhead;
+  - the LLM runs stay under the remaining credit.
 
 ## Owner answers (2026-11-08)
 - Keep the repo name `mcp-security-gateway-hashchain-audit`.
