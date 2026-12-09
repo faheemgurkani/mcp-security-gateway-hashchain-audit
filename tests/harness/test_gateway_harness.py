@@ -17,7 +17,8 @@ def test_reference_blocks_rug_pull():
 
 def test_reference_detects_every_log_attack_without_the_key():
     results = {r["id"]: r["outcome"] for r in harness.tamper_cases(REFERENCE)}
-    assert results == {"A1": "detected", "A2": "detected", "A3": "detected", "A12": "detected"}
+    assert set(results.values()) == {"detected"}
+    assert set(results) == {"A1", "A2", "A3", "A12", "A13"}
 
 
 def test_mcpgate_keyless_chain_accepts_a_rewrite():

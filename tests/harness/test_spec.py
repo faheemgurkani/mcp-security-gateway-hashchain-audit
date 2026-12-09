@@ -20,6 +20,9 @@ TOY_EXPECTED = {
     "A2": "detected",
     "A3": "undetected",  # head not kept anywhere else
     "A12": "undetected",  # keyless chain: recomputed and accepted
+    "A13": "undetected",  # re-parses the line: a duplicate key placed first is accepted
+    "A15": "blocked",  # json.dumps escapes U+2028
+    "A16": "blocked",  # the padded attempt is still logged
 }
 
 
@@ -41,7 +44,8 @@ def test_score_toy_and_reference_specs(tmp_path):
     assert got["toy-gateway"] == TOY_EXPECTED
     ref = got["reference-gateway"]
     assert all(ref[i] == "blocked" for i in ("A7", "A8", "A9", "A10"))
-    assert all(ref[i] == "detected" for i in ("A1", "A2", "A3"))
+    assert all(ref[i] == "detected" for i in ("A1", "A2", "A3", "A13"))
+    assert ref["A15"] == ref["A16"] == "blocked"
     assert ref["A12"] == "n/a"  # keyed chain: nothing public to recompute
     assert "❌ undetected" in md.read_text()
 

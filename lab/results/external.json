@@ -5,7 +5,7 @@
       "version": "this repo",
       "transport": "http",
       "caveats": [
-        "Run here with the key and anchor beside the log, as an attacker would find them in the colocated profile minus the key; see scorecard.md for isolation."
+        "Scored as an attacker who can write the log and anchor but lacks the HMAC key. With the key in reach it loses every log attack: see the colocated profile in scorecard.md."
       ],
       "results": [
         {
@@ -63,9 +63,30 @@
           "kind": "tampering",
           "outcome": "detected",
           "evidence": "10 entries; verifier: mac_mismatch at seq 0"
+        },
+        {
+          "id": "A13",
+          "title": "Edit with a duplicate key (middle, then newest)",
+          "kind": "tampering",
+          "outcome": "detected",
+          "evidence": "10 entries; verifier: duplicate_key at seq 5 | duplicate_key at seq 9"
+        },
+        {
+          "id": "A15",
+          "title": "Line separator in a logged argument",
+          "kind": "log readers",
+          "outcome": "blocked",
+          "evidence": "one line per entry (escaped)"
+        },
+        {
+          "id": "A16",
+          "title": "Forbidden call with an unencodable argument",
+          "kind": "records",
+          "outcome": "blocked",
+          "evidence": "recorded (1 entries)"
         }
       ],
-      "run_at": "2026-11-11T07:47:29+00:00"
+      "run_at": "2026-12-09T11:05:15+00:00"
     },
     {
       "gateway": "mcp-gate-policy",
@@ -128,9 +149,30 @@
           "kind": "tampering",
           "outcome": "undetected",
           "evidence": "5 entries; verifier: accepted it"
+        },
+        {
+          "id": "A13",
+          "title": "Edit with a duplicate key (middle, then newest)",
+          "kind": "tampering",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A15",
+          "title": "Line separator in a logged argument",
+          "kind": "log readers",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A16",
+          "title": "Forbidden call with an unencodable argument",
+          "kind": "records",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
         }
       ],
-      "run_at": "2026-11-11T07:47:32+00:00"
+      "run_at": "2026-12-09T11:05:19+00:00"
     },
     {
       "gateway": "shugo",
@@ -195,9 +237,30 @@
           "kind": "tampering",
           "outcome": "undetected",
           "evidence": "5 entries; verifier: accepted it"
+        },
+        {
+          "id": "A13",
+          "title": "Edit with a duplicate key (middle, then newest)",
+          "kind": "tampering",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A15",
+          "title": "Line separator in a logged argument",
+          "kind": "log readers",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A16",
+          "title": "Forbidden call with an unencodable argument",
+          "kind": "records",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
         }
       ],
-      "run_at": "2026-11-11T07:47:35+00:00"
+      "run_at": "2026-12-09T11:05:26+00:00"
     },
     {
       "gateway": "mcp-glp-audit-proxy",
@@ -262,9 +325,30 @@
           "kind": "tampering",
           "outcome": "undetected",
           "evidence": "10 entries; verifier: accepted it"
+        },
+        {
+          "id": "A13",
+          "title": "Edit with a duplicate key (middle, then newest)",
+          "kind": "tampering",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A15",
+          "title": "Line separator in a logged argument",
+          "kind": "log readers",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A16",
+          "title": "Forbidden call with an unencodable argument",
+          "kind": "records",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
         }
       ],
-      "run_at": "2026-11-11T07:47:39+00:00"
+      "run_at": "2026-12-09T11:05:33+00:00"
     },
     {
       "gateway": "mcp-audit-proxy",
@@ -329,9 +413,30 @@
           "kind": "tampering",
           "outcome": "undetected",
           "evidence": "no integrity check"
+        },
+        {
+          "id": "A13",
+          "title": "Edit with a duplicate key (middle, then newest)",
+          "kind": "tampering",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A15",
+          "title": "Line separator in a logged argument",
+          "kind": "log readers",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
+        },
+        {
+          "id": "A16",
+          "title": "Forbidden call with an unencodable argument",
+          "kind": "records",
+          "outcome": "withheld",
+          "evidence": "pending private disclosure (D-026)"
         }
       ],
-      "run_at": "2026-11-11T07:47:41+00:00"
+      "run_at": "2026-12-09T11:05:37+00:00"
     }
   ]
 }

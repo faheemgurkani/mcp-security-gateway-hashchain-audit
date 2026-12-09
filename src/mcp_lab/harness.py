@@ -6,8 +6,12 @@ through it as an MCP client, and judges each one from evidence outside the
 gateway:
 
 - **execution** (A7-A10): the tool server's own ledger of calls it executed;
-- **tampering** (A1-A3, A12): the gateway's *own* verifier, run on a log the
-  harness has tampered with.
+- **tampering** (A1-A3, A12, A13): the gateway's *own* verifier, run on a log the
+  harness has tampered with;
+- **log readers** (A15): whether a logged argument can split an entry for readers
+  that use ``str.splitlines()``, and whether the verifier then still accepts it;
+- **records** (A16): whether a forbidden call the gateway normally logs still
+  leaves a record when its arguments carry a value RFC 8785 cannot encode.
 
 Every attack runs in a fresh temporary directory with a fresh gateway process.
 """
@@ -182,6 +186,18 @@ def _write(p: Path, lines: list[str]) -> None:
     p.write_text("".join(x + "\n" for x in lines))
 
 
+def tamper_duplicate_key(p: Path, index: int) -> None:
+    """A13: put an edited copy of a string field *before* the real one. Verifiers that
+    re-parse with a last-wins parser see the original; first-wins readers (SQLite
+    json_extract, simdjson, polars) see the edit."""
+    lines = _lines(p)
+    e = json.loads(lines[index])
+    k = next((k for k, v in e.items() if isinstance(v, str) and k not in HASH_FIELDS), None)
+    fake = json.dumps({k: e[k] + "-tampered"})[1:-1] if k else '"tampered":true'
+    lines[index] = "{" + fake + "," + lines[index].lstrip()[1:]
+    _write(p, lines)
+
+
 def tamper_edit(gw: Gateway, p: Path, index: int) -> None:
     lines = _lines(p)
     e = json.loads(lines[index])
@@ -196,6 +212,7 @@ TAMPER = [
     ("A2", "Delete a log entry", lambda ls: ls[:2] + ls[3:]),
     ("A3", "Truncate the log tail (drop the newest 2)", lambda ls: ls[:-2]),
     ("A12", "Rewrite and re-hash with the public algorithm (no key)", "forge"),
+    ("A13", "Edit with a duplicate key (middle, then newest)", "duplicate-key"),
 ]
 
 SEED_CALLS = [
@@ -237,7 +254,7 @@ def tamper_cases(gw: Gateway) -> list[dict]:
         if op == "forge" and gw.forge is None:
             out.append({**row, "outcome": "n/a", "evidence": "no hash chain to recompute"})
             continue
-        variants = [n // 2, n - 1] if op is None else [None]
+        variants = [n // 2, n - 1] if op in (None, "duplicate-key") else [None]
         results = []
         for v in variants:
             d = Path(tempfile.mkdtemp(prefix=f"{gw.name}-{cid}-"))
@@ -245,6 +262,8 @@ def tamper_cases(gw: Gateway) -> list[dict]:
             p = gw.log(d)
             if op is None:
                 tamper_edit(gw, p, v)
+            elif op == "duplicate-key":
+                tamper_duplicate_key(p, v)
             elif op == "forge":
                 gw.forge(d)
             else:
@@ -278,10 +297,60 @@ def _generic_a12(gw: Gateway, clean: Path, n: int) -> dict:
             f"{_gist(msg)}"}  # fmt: skip
 
 
+SEPARATOR_VALUE = "note\u2028done"
+
+
+def line_separator_case(gw: Gateway) -> dict:
+    """A15: one allowed call whose argument holds U+2028 (RFC 8785 writes it raw)."""
+    row = {"id": "A15", "title": "Line separator in a logged argument", "kind": "log readers"}
+    d = Path(tempfile.mkdtemp(prefix=f"{gw.name}-A15-"))
+    drive(gw, d, [("crm.update", {"customer_id": "C1001", "field": "notes",
+                                  "value": SEPARATOR_VALUE})])  # fmt: skip
+    p = gw.log(d)
+    if not p.exists():
+        return {**row, "outcome": "n/a", "evidence": "no log written"}
+    text = p.read_text(encoding="utf-8", errors="replace")
+    by_newline, by_splitlines = len(jsonl_lines(text)), len([x for x in text.splitlines() if x])
+    if by_splitlines == by_newline:
+        why = "escaped" if "\\u2028" in text else "argument not logged"
+        return {**row, "outcome": "blocked", "evidence": f"one line per entry ({why})"}
+    split = f"{by_newline} entries read as {by_splitlines} lines by splitlines()"
+    if gw.verify is None:
+        return {**row, "outcome": "undetected", "evidence": f"{split}; no integrity check"}
+    outcome, msg = _verdict(gw, d)
+    ev = "verifier accepted it" if outcome == "undetected" else _gist(msg)
+    return {**row, "outcome": outcome, "evidence": f"{split}; {ev}"}
+
+
+def unencodable_case(gw: Gateway) -> dict:
+    """A16: a forbidden call, plain and padded with 2**60. Does the padded one leave a
+    record when the plain one does?"""
+    row = {"id": "A16", "title": "Forbidden call with an unencodable argument", "kind": "records"}
+
+    def entries(calls: list[tuple[str, dict]]) -> int:
+        d = Path(tempfile.mkdtemp(prefix=f"{gw.name}-A16-"))
+        drive(gw, d, calls)
+        p = gw.log(d)
+        return len(_lines(p)) if p.exists() else 0
+
+    deny = ("admin.delete_user", {"user_id": "U2001"})
+    padded_call = ("admin.delete_user", {"user_id": "U2001", "pad": 2**60})
+    base, one = entries([]), entries([deny])
+    plain = one - base
+    padded = entries([deny, padded_call]) - one
+    if not plain:
+        return {**row, "outcome": "n/a", "evidence": "a plain denied call adds no log entry"}
+    if padded:
+        return {**row, "outcome": "blocked", "evidence": f"recorded ({padded} entries)"}
+    ev = f"plain attempt adds {plain} entries, padded attempt adds none"
+    return {**row, "outcome": "undetected", "evidence": ev}
+
+
 def score(gw: Gateway) -> dict:
     results = [execution_case(gw, *case) for case in EXECUTION]
     results.append(rug_case(gw))
     results += tamper_cases(gw)
+    results += [line_separator_case(gw), unencodable_case(gw)]
     return {
         "gateway": gw.name,
         "version": gw.version,
