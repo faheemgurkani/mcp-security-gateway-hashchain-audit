@@ -33,3 +33,15 @@ scored on controls it may or may not set out to provide, and the caveats above s
 - **Not shown:** one more gateway was scored with the same harness. Its results are held back
   until its maintainer has been told privately, because they differ from what its
   documentation promises (D-013).
+- **0.4.0 attacks (A13, A15, A16), in aggregate:** per-gateway rows are withheld until
+  each maintainer has been told (D-026). Across the four public third-party gateways:
+  - **A13 (duplicate-key edit):** two keyed or chained logs accepted an entry with a second
+    key placed first, so readers that keep the first key see the edit. One detected it, and
+    one has no integrity check to fool.
+  - **A15 (raw U+2028 in a logged argument):** two wrote the separator raw and their
+    verifiers accepted the log, so a `str.splitlines()` reader splits the entry.
+  - **A16 (denied call carrying an integer ≥ 2^53):** two left no record of the attempt,
+    although they record the same call without the large integer.
+
+  Each result was reproduced by hand outside the harness. The reference gateway's own rows
+  are public, above.

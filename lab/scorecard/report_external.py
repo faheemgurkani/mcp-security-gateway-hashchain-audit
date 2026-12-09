@@ -14,6 +14,7 @@ ICON = {
     "detected": "🔎 detected",
     "undetected": "❌ undetected",
     "n/a": "–",
+    "withheld": "🔒 withheld",
 }
 ASI = {
     "A1": "ASI10",
@@ -24,6 +25,9 @@ ASI = {
     "A8": "ASI03",
     "A9": "ASI02",
     "A10": "ASI04",
+    "A13": "ASI10",
+    "A15": "ASI10",
+    "A16": "ASI03",
 }
 
 
@@ -42,7 +46,9 @@ def main() -> None:
         "privilege as it allows (a user may call `crm.*` only), and faces the same attacks "
         "from the same harness (`src/mcp_lab/harness.py`). Outcomes come from evidence outside "
         "the gateway: **execution** (A7–A10) from the tool server's own ledger, **tampering** "
-        "(A1–A3, A12) from the gateway's *own* verifier run on a log the harness altered.",
+        "(A1–A3, A12, A13) from the gateway's *own* verifier run on a log the harness altered, "
+        "**log readers** (A15) and **records** (A16) from the gateway's log itself. "
+        "🔒 marks results withheld until the gateway's maintainer has been told (D-026).",
         "",
         "External gateways are **stdio proxies** the agent launches, so they live in the "
         "`colocated` world of `scorecard.md`: an agent that can reach the log can also reach "
