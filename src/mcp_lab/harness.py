@@ -26,6 +26,7 @@ from mcp import Client, MCPError
 
 from mcp_lab import forge as generic
 from mcp_lab.demo import ARG_RULES  # noqa: F401 - re-exported for adapters
+from mcp_lab.jsonl import jsonl_lines
 
 UPSTREAM = [sys.executable, "-m", "mcp_lab.demo.server"]
 RUG_AFTER = 3  # demo server changes crm.lookup's description after this many calls
@@ -58,7 +59,7 @@ def upstream_env(d: Path, rug: bool = False) -> dict[str, str]:
 
 def ledger(d: Path) -> list[dict]:
     p = d / "ledger.jsonl"
-    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+    return [json.loads(x) for x in jsonl_lines(p.read_text())] if p.exists() else []
 
 
 # ---- driving ------------------------------------------------------------------
@@ -174,7 +175,7 @@ def _edit_entry(e: dict) -> None:
 
 
 def _lines(p: Path) -> list[str]:
-    return [x for x in p.read_text().splitlines() if x.strip()]
+    return jsonl_lines(p.read_text())
 
 
 def _write(p: Path, lines: list[str]) -> None:

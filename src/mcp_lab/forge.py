@@ -26,6 +26,8 @@ from pathlib import Path
 
 import rfc8785
 
+from mcp_lab.jsonl import jsonl_lines
+
 HASH_FIELDS = ["hash", "entry_hash", "this_hash", "record_hash", "event_hash", "chain_hash",
                "current_hash", "curr_hash", "digest"]  # fmt: skip
 PREV_FIELDS = ["prev_hash", "previous_hash", "prev", "parent_hash", "prev_digest"]
@@ -69,7 +71,7 @@ def _sha(b: bytes) -> str:
 
 
 def read_entries(path: Path) -> tuple[list[str], list[dict]]:
-    lines = [x for x in path.read_text().splitlines() if x.strip()]
+    lines = jsonl_lines(path.read_text())
     return lines, [json.loads(x) for x in lines]
 
 

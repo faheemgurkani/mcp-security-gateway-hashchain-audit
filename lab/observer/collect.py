@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mcp_lab.gateway.audit import FileAnchor, VerifyReport, verify_log
+from mcp_lab.jsonl import jsonl_lines
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "lab/compose/docker-compose.yml")]
@@ -52,7 +53,7 @@ def compose(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
 
 def _jsonl(text: str) -> list[dict]:
     out = []
-    for line in text.splitlines():
+    for line in jsonl_lines(text):
         try:
             out.append(json.loads(line))
         except ValueError:

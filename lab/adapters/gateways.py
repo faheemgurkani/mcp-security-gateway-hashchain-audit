@@ -51,7 +51,7 @@ def _stdio(argv: list[str], d: Path, env: dict[str, str], mode: str = "auto") ->
 
 
 def _entries(p: Path) -> list[dict]:
-    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
+    return [json.loads(x) for x in jsonl_lines(p.read_text())]
 
 
 def _write_lines(p: Path, lines: list[str]) -> None:
@@ -62,6 +62,7 @@ def _tamper_target(n: int) -> int:
     return n // 2
 
 
+from mcp_lab.jsonl import jsonl_lines  # noqa: E402
 from mcp_lab.reference import REFERENCE  # noqa: E402 - the reference gateway, packaged
 
 # ---- mcp-gate-policy (PyPI, installed via `uv sync --extra external`) ------------------

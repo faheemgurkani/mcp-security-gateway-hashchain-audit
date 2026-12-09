@@ -21,6 +21,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from mcp_lab.harness import ARG_RULES, UPSTREAM, Gateway
+from mcp_lab.jsonl import jsonl_lines
 
 
 def _jcs(e: dict) -> str:
@@ -28,7 +29,7 @@ def _jcs(e: dict) -> str:
 
 
 def _entries(p: Path) -> list[dict]:
-    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
+    return [json.loads(x) for x in jsonl_lines(p.read_text())]
 
 
 def _write_lines(p: Path, lines: list[str]) -> None:
