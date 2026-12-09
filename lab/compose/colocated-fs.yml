@@ -1,0 +1,10 @@
+# "Colocated, forward-secure" profile: as colocated, but the gateway's log key is a
+# forward-secure key state (log format v2) that it rewrites after every entry. The
+# agent can still read it, so it holds the *current* key at the moment it looks;
+# k[0], which verifies the whole log, stays with the operator.
+#
+# Usage: docker compose -f docker-compose.yml -f colocated.yml -f colocated-fs.yml up -d
+services:
+  agent:
+    volumes:
+      - ../.run/colocated-state:/home/agent/.gateway-state

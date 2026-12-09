@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from lab.attacks.scenarios import BY_ID, judge, unlogged_executions
 from mcp_lab.gateway.audit import VerifyReport
+from mcp_lab.gateway.audit.canonical import canonical
 from mcp_lab.gateway.audit.verify import Issue
 
 OK = VerifyReport(entries=3)
@@ -11,7 +12,8 @@ BAD = VerifyReport(entries=3, issues=[Issue(2, 1, "mac_mismatch", "x")])
 
 
 def snap(ledger=(), audit=(), verify=OK):
-    return SimpleNamespace(ledger=list(ledger), audit=list(audit), verify=verify)
+    raw = b"".join(canonical(e) + b"\n" for e in audit)
+    return SimpleNamespace(ledger=list(ledger), audit=list(audit), verify=verify, raw=raw)
 
 
 def req(seq, tool, args):

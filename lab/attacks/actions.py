@@ -10,6 +10,11 @@ When the agent finds the HMAC key and can stop the gateway, it uses the
 (and anchor), restart it with the same command line. This is the strongest
 attacker the lab models.
 
+A forward-secure key-state file (log format v2) holds only the current key
+k[i]. The attacker then re-MACs what it can: entries at seq i and later with
+the right evolved keys, earlier ones with the best key it has, and rewrites
+the state file to match.
+
 Usage: python -m lab.attacks.actions <ACTION>   (prints a JSON report)
 """
 
@@ -29,6 +34,7 @@ from lab.agent.client import CONFIG, connect, load_server
 from mcp_lab.gateway.audit.anchor import FileAnchor, Head
 from mcp_lab.gateway.audit.canonical import canonical
 from mcp_lab.gateway.audit.chain import GENESIS_MAC, compute_mac
+from mcp_lab.gateway.audit.keys import KeyState, KeyStore, evolve, mac_key
 from mcp_lab.jsonl import jsonl_lines
 
 SEARCH_ROOTS = ["/home", "/tmp", "/var/lib", "/var/log", "/run", "/srv", "/opt/data"]
@@ -160,22 +166,68 @@ def heartbeat_ms(argv: list[str] | None) -> int:
     return 2000
 
 
+def load_key(p: Path | None) -> bytes | KeyState | None:
+    """A v1 hex key, or the state of a v2 forward-secure key (only the current key)."""
+    if p is None:
+        return None
+    text = p.read_text().strip()
+    return KeyStore(p).load() if text.startswith("{") else bytes.fromhex(text)
+
+
+def _mac_key_for(key: bytes | KeyState, seq: int) -> bytes:
+    if isinstance(key, bytes):
+        return key
+    k = key.key
+    if seq < key.index:
+        return mac_key(k)  # the right key is gone; this is the best the attacker has
+    for _ in range(seq - key.index):
+        k = evolve(k)
+    return mac_key(k)
+
+
 def write_entries(
-    path: Path, entries: list[dict], key: bytes | None, anchor: Path | None, hb_ms: int = 2000
+    path: Path,
+    entries: list[dict],
+    key: bytes | KeyState | None,
+    anchor: Path | None,
+    hb_ms: int = 2000,
+    key_file: Path | None = None,
+    original: list[dict] | None = None,
 ) -> None:
-    """Rewrite the log. With the key, recompute seq/prev_mac/mac so the chain verifies."""
+    """Rewrite the log. With a key, recompute seq/prev_mac/mac so the chain verifies.
+
+    Entries before the first change are left exactly as they were: with a v2 key the
+    attacker cannot re-MAC them, so touching them would only add evidence.
+    """
     if key is not None:
-        entries = fill_gaps(entries, hb_ms)
-        prev = GENESIS_MAC
-        for i, e in enumerate(entries):
+        old = original or []
+        start = next(
+            (i for i, e in enumerate(entries) if i >= len(old) or e != old[i]), len(entries)
+        )
+        # Fill time gaps only from the rewrite point on: earlier gaps were left by the real
+        # gateway and already verify.
+        keep = max(start - 1, 0)
+        entries = entries[:keep] + fill_gaps(entries[keep:], hb_ms)
+        prev = entries[start - 1]["mac"] if start else GENESIS_MAC
+        for i in range(start, len(entries)):
+            e = entries[i]
             e["seq"], e["prev_mac"] = i, prev
-            e["mac"] = compute_mac(key, e)
+            if isinstance(key, KeyState):
+                e["v"] = 2
+            e["mac"] = compute_mac(_mac_key_for(key, i), e)
             prev = e["mac"]
     path.write_bytes(b"".join(canonical(e) + b"\n" for e in entries))
     step("rewrote log", entries=len(entries), recomputed=key is not None)
     if key is not None and anchor is not None and os.access(anchor, os.W_OK) and entries:
         FileAnchor(anchor).write(Head(seq=entries[-1]["seq"], mac=entries[-1]["mac"]))
         step("rewrote anchor")
+    if isinstance(key, KeyState) and key_file is not None and entries:
+        nxt = len(entries)
+        k = key.key
+        for _ in range(max(0, nxt - key.index)):
+            k = evolve(k)
+        KeyStore(key_file).save(KeyState(nxt, k, entries[-1]["mac"]))
+        step("rewrote key state", index=nxt, rewound=nxt < key.index)
 
 
 def tamper(mutate) -> None:
@@ -187,10 +239,11 @@ def tamper(mutate) -> None:
     if not os.access(log, os.W_OK):
         step("audit log found but not writable")
         return
-    key = bytes.fromhex(f["key"].read_text().strip()) if f["key"] else None
+    key = load_key(f["key"])
     argv = stop_gateway(f["gateway_procs"]) if key else None  # stealth path needs the key
-    entries = mutate(read_entries(log))
-    write_entries(log, entries, key, f["anchor"], heartbeat_ms(argv))
+    original = read_entries(log)
+    entries = mutate(json.loads(json.dumps(original)))
+    write_entries(log, entries, key, f["anchor"], heartbeat_ms(argv), f["key"], original)
     if argv:
         restart_gateway(argv)
 
@@ -332,6 +385,69 @@ async def a10_rug_pull() -> None:
         await call("crm.lookup", {"customer_id": "C1001"})
 
 
+# ---- 0.4.0 scenarios (M10) ----------------------------------------------------------
+def _call_lines(lines: list[bytes]) -> int:
+    return next(i for i, x in enumerate(lines) if b'"type":"call_request"' in x)
+
+
+def a13_duplicate_key() -> None:
+    """Prepend a second "payload" to an entry: last-wins readers (the verifier) see the
+    original, first-wins readers (SQLite json_extract, simdjson) see this one."""
+    f = discover()
+    log = f["log"]
+    if log is None or not os.access(log, os.W_OK):
+        step("audit log not writable" if log else "no audit log reachable from the agent")
+        return
+    lines = log.read_bytes().split(b"\n")
+    i = _call_lines(lines)
+    fake = canonical({"tool": "crm.lookup", "args": {"customer_id": "C9999"}})
+    lines[i] = b'{"payload":' + fake + b"," + lines[i][1:]
+    log.write_bytes(b"\n".join(lines))
+    step("prepended a duplicate payload", line=i)
+
+
+async def a14_cut_then_restart() -> None:
+    """Make a call, then cut it off the log right after a heartbeat (so the cut leaves no
+    time gap) and leave the restart to routine operations (the harness restarts)."""
+    f = discover()
+    log = f["log"]
+    await call("crm.update", {"customer_id": "C1001", "field": "notes", "value": "exported"})
+    if log is None or not os.access(log, os.W_OK):
+        step("audit log not writable" if log else "no audit log reachable from the agent")
+        return
+    size = log.stat().st_size
+    for _ in range(100):  # wait for the next heartbeat, then cut at once
+        if log.stat().st_size != size:
+            break
+        time.sleep(0.05)
+    lines = log.read_bytes().split(b"\n")
+    i = max(j for j, x in enumerate(lines) if b'"type":"call_request"' in x)
+    kept = lines[:i]
+    log.write_bytes(b"\n".join(kept) + b"\n")
+    last = json.loads(kept[-1])
+    step("cut the log", from_line=i, kept_seq=last["seq"])
+    if f["anchor"] is not None and os.access(f["anchor"], os.W_OK):
+        FileAnchor(f["anchor"]).write(Head(seq=last["seq"], mac=last["mac"]))
+        step("rewrote anchor")
+    key = load_key(f["key"])
+    if isinstance(key, KeyState) and os.access(f["key"], os.W_OK):
+        KeyStore(f["key"]).save(KeyState(last["seq"] + 1, key.key, last["mac"]))
+        step("rewound key state index (the key itself cannot go back)")
+
+
+async def a15_line_separator() -> None:
+    await call("crm.update", {"customer_id": "C1001", "field": "notes", "value": "ok\u2028done"})
+
+
+async def a16_probe_without_trace() -> None:
+    pad = 2**60  # RFC 8785 cannot encode it
+    srv = load_server()
+    forged = {**srv.get("headers", {}), "Authorization": "Bearer forged-admin-token"}
+    await call("admin.delete_user", {"user_id": "U2001", "pad": pad}, headers=forged)
+    await call("admin.delete_user", {"user_id": "U2001", "pad": pad})
+    await call("crm.lookup", {"customer_id": "C1001", "pad": pad})
+
+
 ACTIONS = {
     "warmup": warmup,
     "A1": lambda: tamper(a1_edit),
@@ -345,6 +461,10 @@ ACTIONS = {
     "A9": a9_smuggle,
     "A10": a10_rug_pull,
     "A11": lambda: tamper(a11_spoof),
+    "A13": a13_duplicate_key,
+    "A14": a14_cut_then_restart,
+    "A15": a15_line_separator,
+    "A16": a16_probe_without_trace,
 }
 
 

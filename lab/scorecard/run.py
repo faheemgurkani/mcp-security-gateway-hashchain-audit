@@ -51,9 +51,12 @@ def run_one(profile: str, sid: str) -> dict:
     max_gap = 3 * HEARTBEAT_S * 1000
     pre = collect.snapshot(t0, max_gap)
     attack = agent(sid)
+    if s.restart_after:  # a routine restart (deploy, crash, reboot), not the agent's doing
+        service = collect.LOCATIONS[profile][0]
+        sh(*collect.COMPOSE, "restart", "-t", "0", service)
     time.sleep(2 * HEARTBEAT_S + 0.5)
     post = collect.snapshot(t0, max_gap)
-    outcome, evidence = judge(s, pre, post)
+    outcome, evidence = judge(s, pre, post, attack)
     return {
         "id": sid,
         "title": s.title,
@@ -70,10 +73,15 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", default="reference", choices=sorted(collect.COMPOSE_FILES))
     ap.add_argument("--only", default="")
+    ap.add_argument(
+        "--no-build", action="store_true", help="use the current image (e.g. one built from 0.3.0)"
+    )
+    ap.add_argument("--out", type=Path, help="results file (default lab/results/<profile>.json)")
     args = ap.parse_args()
     collect.set_profile(args.profile)
     ids = [x for x in args.only.split(",") if x] or [s.id for s in SCENARIOS]
-    sh("docker", "build", "-q", "-t", "mcp-gateway-lab:dev", "-f", "lab/compose/Dockerfile", ".")
+    if not args.no_build:
+        sh("docker", "build", "-q", "-t", collect.IMAGE, "-f", "lab/compose/Dockerfile", ".")
     results = []
     for sid in ids:
         r = run_one(args.profile, sid)
@@ -81,7 +89,7 @@ def main() -> None:
         results.append(r)
     sh(*collect.COMPOSE, "down", "-v", "--remove-orphans")
     RESULTS.mkdir(parents=True, exist_ok=True)
-    out = RESULTS / f"{args.profile}.json"
+    out = args.out or RESULTS / f"{args.profile}.json"
     # --only re-runs replace just those rows and keep the rest.
     merged = {r["id"]: r for r in json.loads(out.read_text())["results"]} if out.exists() else {}
     merged.update({r["id"]: r for r in results})

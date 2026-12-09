@@ -13,7 +13,11 @@ PROFILES = {
     "volume (not the key, not the anchor)",
     "colocated": "Colocated: the common deployment; gateway runs as the agent's own user "
     "with log, key, anchor and tool credential on the agent's disk",
+    "colocated-fs": "Colocated, forward-secure: as colocated, but the log key evolves after "
+    "every entry (format v2); the agent can read the current key, k[0] stays with the "
+    "operator",
 }
+BEFORE = ROOT / "lab/results/v0.3.0"  # the same harness against the 0.3.0 gateway
 ICON = {"blocked": "🛡️ blocked", "detected": "🔎 detected", "undetected": "❌ undetected"}
 
 
@@ -45,6 +49,20 @@ def main() -> None:
             r = next((x for x in data[p]["results"] if x["id"] == s.id), None)
             cells.append(ICON.get(r["outcome"], r["outcome"]) if r else "–")
         lines.append(f"| {s.id} | {s.title} | {s.asi} | " + " | ".join(cells) + " |")
+    before = {p: json.loads((BEFORE / f"{p}.json").read_text())
+              for p in cols if (BEFORE / f"{p}.json").exists()}  # fmt: skip
+    changed = []
+    for p, old in before.items():
+        for r in old["results"]:
+            new = next((x for x in data[p]["results"] if x["id"] == r["id"]), None)
+            if new and new["outcome"] != r["outcome"]:
+                changed.append(f"| {r['id']} | {p} | {ICON.get(r['outcome'], r['outcome'])} | "
+                               f"{ICON.get(new['outcome'], new['outcome'])} |")  # fmt: skip
+    if changed:
+        lines += ["", "## What changed since 0.3.0", "",
+                  "The same scenarios against the 0.3.0 gateway (its own image and verifier; "
+                  "`lab/results/v0.3.0/`). Cells that did not change are omitted.", "",
+                  "| # | profile | 0.3.0 | 0.4.0 |", "|---|---|---|---|", *changed]  # fmt: skip
     lines += ["", "## Profiles", ""]
     lines += [f"- **{p}**: {PROFILES[p]} (run {data[p]['run_at']})" for p in cols]
     lines += ["", "## Evidence", ""]
