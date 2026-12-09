@@ -10,6 +10,13 @@ Editing, deleting or reordering any entry breaks the seq sequence or a
 gateway's OS user holds. Writes are fsync'd and any failure raises
 ``AuditWriteError`` so callers can fail closed: a call that cannot be
 recorded must not be executed.
+
+On restart the chain continues from the log's last entry only if that entry is
+authentic and agrees with the anchor. Otherwise (the log was cut, replaced or
+appended to while the gateway was down) it continues from the anchor head, which
+the agent cannot reach, and first records a ``resume_mismatch`` entry with both
+heads. The cut then shows as a seq gap and a broken link to any verifier, instead
+of being covered by the next anchor update (#12).
 """
 
 import hashlib
@@ -50,19 +57,63 @@ class AuditChain:
         self._key = key
         self._anchor = anchor
         self._lock = threading.Lock()
-        self._seq, self._prev_mac = self._resume()
+        self._seq, self._prev_mac, mismatch = self._resume()
+        if mismatch is not None:
+            self.append("resume_mismatch", mismatch)
 
-    def _resume(self) -> tuple[int, str]:
-        """Continue an existing log after a restart instead of starting a new chain."""
-        if not self.path.exists() or self.path.stat().st_size == 0:
-            return 0, GENESIS_MAC
-        last = None
-        with open(self.path, "rb") as f:
-            for line in f:
-                if line.strip():
-                    last = line
-        entry = json.loads(last)
-        return int(entry["seq"]) + 1, str(entry["mac"])
+    def _read(self, line: bytes) -> dict[str, Any]:
+        try:
+            entry = json.loads(line)
+            ok = compute_mac(self._key, entry) == entry["mac"]
+            return {"seq": int(entry["seq"]), "mac": str(entry["mac"]), "authentic": ok}
+        except (ValueError, KeyError, TypeError, OverflowError):
+            return {"seq": None, "mac": None, "authentic": False}
+
+    def _tail(self) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """The last entry as found, and the last authentic entry."""
+        if not self.path.exists():
+            return None, None
+        lines = [x for x in self.path.read_bytes().split(b"\n") if x.strip()]
+        if not lines:
+            return None, None
+        last = self._read(lines[-1])
+        if last["authentic"]:
+            return last, last
+        for line in reversed(lines[:-1]):
+            e = self._read(line)
+            if e["authentic"]:
+                return last, e
+        return last, None
+
+    def _resume(self) -> tuple[int, str, dict[str, Any] | None]:
+        """Where to continue after a restart, and the evidence if the log disagrees."""
+        tail, good = self._tail()
+        head = self._anchor.read() if self._anchor is not None else None
+        if head is None:  # no anchor: continue from the last authentic entry
+            if tail is None or tail["authentic"]:
+                return (
+                    (0, GENESIS_MAC, None) if tail is None else (tail["seq"] + 1, tail["mac"], None)
+                )
+            evidence = {"anchor": None, "log_tail": tail}
+            if good is None:
+                return 0, GENESIS_MAC, evidence
+            return good["seq"] + 1, good["mac"], evidence
+        consistent = (
+            tail is not None
+            and tail["authentic"]
+            and (
+                (tail["seq"], tail["mac"]) == (head.seq, head.mac)
+                or tail["seq"] == head.seq + 1  # crash after the log write, before the anchor
+            )
+        )
+        if consistent:
+            assert tail is not None
+            return tail["seq"] + 1, tail["mac"], None
+        evidence = {
+            "anchor": {"seq": head.seq, "mac": head.mac},
+            "log_tail": None if tail is None else {k: tail[k] for k in ("seq", "mac", "authentic")},
+        }
+        return head.seq + 1, head.mac, evidence
 
     @property
     def head(self) -> Head | None:

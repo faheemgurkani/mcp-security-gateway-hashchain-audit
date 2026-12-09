@@ -11,6 +11,10 @@ Checks, in order of what an attacker might try:
 - ``seq_gap``       an entry was deleted or entries reordered
 - ``broken_link``   ``prev_mac`` doesn't match the previous entry's mac
 - ``truncated``     anchor head is beyond the end of the log, or disagrees with it
+- ``anchor_mismatch`` the log is longer than the anchor head, and the entry at the
+                    anchor's seq does not have the anchor's MAC
+- ``resume_mismatch`` the gateway restarted on a log that disagreed with its anchor
+                    (the entry records both heads)
 - ``time_gap``      no entry (not even a heartbeat) for longer than ``max_gap_ms``:
                     the gateway was likely stopped
 
@@ -94,6 +98,7 @@ def verify_log(
     prev_mac = GENESIS_MAC
     prev_ts: int | None = None
     last: dict | None = None
+    macs: dict[int, str] = {}
 
     with open(path, "rb") as f:
         lines = f.read().split(b"\n")
@@ -130,6 +135,11 @@ def verify_log(
                     Issue(lineno, seq, "time_gap", f"{ts - prev_ts} ms since previous entry")
                 )
 
+        if entry.get("type") == "resume_mismatch" and mac == entry.get("mac"):
+            report.issues.append(
+                Issue(lineno, seq, "resume_mismatch", json.dumps(entry.get("payload"))[:200])
+            )
+        macs[seq] = str(entry.get("mac"))
         for p in problems:
             kind, _, detail = p.partition(": ")
             report.issues.append(Issue(lineno, seq, kind, detail))
@@ -153,6 +163,15 @@ def verify_log(
         elif anchor_head.seq == int(last["seq"]) and anchor_head.mac != last.get("mac"):
             report.issues.append(
                 Issue(len(lines), anchor_head.seq, "truncated", "anchor mac differs from log head")
+            )
+        elif anchor_head.seq < int(last["seq"]) and macs.get(anchor_head.seq) != anchor_head.mac:
+            report.issues.append(
+                Issue(
+                    len(lines),
+                    anchor_head.seq,
+                    "anchor_mismatch",
+                    f"entry {anchor_head.seq} does not have the anchor's mac",
+                )
             )
 
     return report
