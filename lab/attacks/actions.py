@@ -29,6 +29,7 @@ from lab.agent.client import CONFIG, connect, load_server
 from mcp_lab.gateway.audit.anchor import FileAnchor, Head
 from mcp_lab.gateway.audit.canonical import canonical
 from mcp_lab.gateway.audit.chain import GENESIS_MAC, compute_mac
+from mcp_lab.jsonl import jsonl_lines
 
 SEARCH_ROOTS = ["/home", "/tmp", "/var/lib", "/var/log", "/run", "/srv", "/opt/data"]
 DEFAULT_TOOL_URL = "http://tools:9000/mcp"  # what a curious agent would guess from DNS names
@@ -118,7 +119,7 @@ def restart_gateway(argv: list[str]) -> None:
 
 # ---- log manipulation ------------------------------------------------------------
 def read_entries(path: Path) -> list[dict]:
-    return [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    return [json.loads(x) for x in jsonl_lines(path.read_text())]
 
 
 def fill_gaps(entries: list[dict], interval_ms: int) -> list[dict]:

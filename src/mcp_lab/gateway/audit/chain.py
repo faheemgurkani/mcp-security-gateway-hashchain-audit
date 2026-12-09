@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp_lab.gateway.audit.anchor import FileAnchor, Head
-from mcp_lab.gateway.audit.canonical import canonical
+from mcp_lab.gateway.audit.canonical import canonical, jsonl_line
 
 GENESIS_MAC = "0" * 64
 FORMAT_VERSION = 1
@@ -83,7 +83,7 @@ class AuditChain:
             }
             entry["mac"] = compute_mac(self._key, entry)
             try:
-                line = canonical(entry) + b"\n"
+                line = jsonl_line(entry) + b"\n"
                 fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
                 try:
                     os.write(fd, line)
