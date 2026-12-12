@@ -3,6 +3,7 @@
 import json
 import os
 import secrets
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import typer
@@ -65,21 +66,77 @@ def keygen(
     typer.echo(f"wrote {out} (gateway key state) and {verify_key} (verification key k[0])")
 
 
+TTL_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def parse_ttl(text: str) -> int:
+    """``90``, ``30m``, ``8h`` or ``7d`` -> seconds."""
+    t = text.strip().lower()
+    unit = TTL_UNITS.get(t[-1:]) if t[-1:].isalpha() else 1
+    number = t[:-1] if t[-1:].isalpha() else t
+    if unit is None or not number.isdigit() or int(number) <= 0:
+        raise typer.BadParameter(f"--ttl: expected e.g. 3600, 30m, 8h or 7d, got {text!r}")
+    return int(number) * unit
+
+
+def _read_sessions(path: Path) -> dict:
+    data = yaml.safe_load(path.read_text()) if path.exists() else None
+    return data or {"sessions": []}
+
+
+def _write_sessions(path: Path, data: dict) -> None:
+    """Replace the sessions file atomically: a running gateway reloads it on change (#49)."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(yaml.safe_dump(data, sort_keys=False))
+    os.replace(tmp, path)
+
+
 @app.command("issue-token")
 def issue_token(
     sessions: Path = typer.Option(..., help="Gateway sessions file (YAML) to append to."),
     principal: str = typer.Option(...),
     role: str = typer.Option(...),
+    ttl: str | None = typer.Option(
+        None, help="Lifetime, e.g. 3600, 30m, 8h or 7d. Without it the token never expires."
+    ),
 ):
     """Create a session token; only its SHA-256 is stored. Prints the token once."""
-    data = yaml.safe_load(sessions.read_text()) if sessions.exists() else None
-    data = data or {"sessions": []}
+    data = _read_sessions(sessions)
     token = new_token()
-    data["sessions"].append(
-        {"principal": principal, "role": role, "token_sha256": hash_token(token)}
-    )
-    sessions.write_text(yaml.safe_dump(data, sort_keys=False))
+    entry: dict = {"principal": principal, "role": role, "token_sha256": hash_token(token)}
+    if ttl:
+        expires = datetime.now(UTC) + timedelta(seconds=parse_ttl(ttl))
+        entry["expires_at"] = expires.isoformat(timespec="seconds")
+    data["sessions"].append(entry)
+    _write_sessions(sessions, data)
     typer.echo(token)
+
+
+@app.command("revoke-token")
+def revoke_token(
+    sessions: Path = typer.Option(..., help="Gateway sessions file (YAML)."),
+    principal: str | None = typer.Option(None, help="Revoke every token of this principal."),
+    token: str | None = typer.Option(
+        None, help="Revoke this one token (read from the prompt if given as '-')."
+    ),
+):
+    """Remove tokens from the sessions file. A running gateway stops accepting them at once."""
+    if (principal is None) == (token is None):
+        raise typer.BadParameter("give exactly one of --principal or --token")
+    if token == "-":
+        token = typer.prompt("token", hide_input=True)
+    data = _read_sessions(sessions)
+    before = len(data["sessions"])
+    digest = hash_token(token) if token else None
+    data["sessions"] = [
+        s
+        for s in data["sessions"]
+        if not (s.get("principal") == principal if principal else s.get("token_sha256") == digest)
+    ]
+    removed = before - len(data["sessions"])
+    _write_sessions(sessions, data)
+    typer.echo(f"revoked {removed} token(s)")
+    raise typer.Exit(0 if removed else 1)
 
 
 @app.command()

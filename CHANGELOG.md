@@ -29,6 +29,11 @@ Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-advers
 - **CI supply chain (#43).** Actions are pinned to commit SHAs, and the release's
   TestPyPI install check takes only this package from TestPyPI (no dependency
   confusion).
+- **Session tokens can expire and be revoked without a restart (#49).** Entries take
+  `expires_at`; `issue-token --ttl 8h` sets it, and `revoke-token --principal|--token`
+  removes entries. The gateway re-reads the sessions file when it changes (one `stat`
+  per lookup), logs `session_expired` for expired tokens, and denies every token if a
+  changed file can't be parsed.
 - **CI scans for committed secrets and invisible Unicode (#50).** `scripts/scan_repo.py
   --history` (standard library only) checks tracked files and every line ever added for
   provider tokens, private keys, base64 copies of an OpenRouter key, and zero-width, bidi

@@ -233,7 +233,7 @@ class Gateway:
         self, ctx: ServerRequestContext, params: CallToolRequestParams
     ) -> CallToolResult:
         tool, args = params.name, params.arguments
-        principal = self.cfg.sessions.resolve(_bearer(ctx))
+        principal, status = self.cfg.sessions.check(_bearer(ctx))
         encodable = _encodable(tool) and _encodable(args or {})
         base: dict[str, Any] = (
             {
@@ -248,7 +248,7 @@ class Gateway:
         )
 
         def deny(kind: str, reason: str) -> CallToolResult:
-            if kind == "auth_failed" and not self.auth_failures.take():
+            if kind in ("auth_failed", "session_expired") and not self.auth_failures.take():
                 return _deny(reason)  # counted; logged as auth_failed_suppressed
             try:
                 self._log(kind, {**base, "reason": reason}, principal)
@@ -256,6 +256,8 @@ class Gateway:
                 pass  # denying anyway; nothing executed
             return _deny(reason)
 
+        if status == "expired":
+            return deny("session_expired", "session token expired")
         if principal is None:
             return deny("auth_failed", "missing or unknown session token")
         if not encodable:

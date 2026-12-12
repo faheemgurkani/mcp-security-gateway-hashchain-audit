@@ -27,7 +27,7 @@ authenticate → reject identity fields → pin check → policy → validate
 | `audit/heartbeat.py` | Periodic entries; a gap means the gateway was down. Survives failed writes and records the outage (`log_write_outage`). |
 | `audit/verify.py` | Standalone verifier: `mac_mismatch`, `seq_gap`, `broken_link`, `truncated`, `time_gap`, and since 0.4.0 `duplicate_key`, `non_canonical`, `bad_json`, `anchor_mismatch`, `resume_mismatch`, `mixed_versions`. It checks the bytes on disk, not just the parsed entry. |
 | `proxy/gateway.py` | Wires the pipeline; wraps the SDK's HTTP app lifespan around the upstream client, `proxy_start` entry and heartbeat task. |
-| `cli.py` | `keygen`, `issue-token`, `serve`, `verify`. |
+| `cli.py` | `keygen`, `issue-token` (`--ttl`), `revoke-token`, `serve`, `verify`. The gateway re-reads the sessions file when it changes. |
 
 Design decisions and rationale: `docs/notes/decisions.md` (D-005…D-018, D-026…D-028).
 
