@@ -250,3 +250,26 @@ async def test_unauthenticated_callers_cannot_flood_the_log(gateway):
     assert name["length"] == 60_000 and len(name["truncated"]) == 128 and len(name["sha256"]) == 64
     assert max(len(line) for line in (d / "audit.jsonl").read_text().splitlines()) < 2_000
     assert verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX)).ok
+
+
+async def test_revoked_and_expired_tokens_without_restart(gateway):
+    """#49: the gateway re-reads its sessions file on change; expired tokens are refused."""
+    url, d = gateway["url"], gateway["dir"]
+    sessions = d / "sessions.yaml"
+    async with _client(url, USER_TOKEN) as c:
+        assert not (await c.call_tool("crm.lookup", {"customer_id": "C1001"})).is_error
+    data = json.loads(sessions.read_text())
+    for s in data["sessions"]:
+        if s["principal"] == "alice":
+            s["expires_at"] = "2000-01-01T00:00:00Z"
+    data["sessions"] = [s for s in data["sessions"] if s["principal"] != "root"]  # revoke admin
+    sessions.write_text(json.dumps(data))
+    async with _client(url, USER_TOKEN) as c:
+        r = await c.call_tool("crm.lookup", {"customer_id": "C1001"})
+        assert r.is_error and "expired" in _text(r)
+    async with _client(url, ADMIN_TOKEN) as c:
+        r = await c.call_tool("crm.lookup", {"customer_id": "C1001"})
+        assert r.is_error and "unknown session token" in _text(r)
+    kinds = [e["type"] for e in _log(d)]
+    assert "session_expired" in kinds and "auth_failed" in kinds
+    assert verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX)).ok
