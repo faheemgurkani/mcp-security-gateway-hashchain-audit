@@ -29,6 +29,9 @@ Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-advers
 - **CI supply chain (#43).** Actions are pinned to commit SHAs, and the release's
   TestPyPI install check takes only this package from TestPyPI (no dependency
   confusion).
+- **The Docker lab's bypass scenarios run in CI (#51).** `.github/workflows/lab.yml`
+  runs A4, A6 and A8 against the reference profile weekly, on demand, and on PRs that
+  touch the lab, the gateway or the demo tools, and fails on any undetected attack.
 - **`mcp-lab --markdown` escapes gateway text (#47).** A gateway under test could add
   rows, links or images to its own report.
 
