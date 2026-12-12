@@ -173,8 +173,9 @@ A running log of what was learned while building and testing: surprises, SDK qui
 - 2026-12-12 [audit follow-ups, 0.4.1] **#49, #50, #51 closed; 0.4.1 released.** Expiring and revocable
   tokens (D-033), a secret/Unicode scan in CI (D-034), and the Docker lab's bypass scenarios in CI (D-035;
   first run: A4, A6, A8 blocked). Lessons:
-  - **`ruff format` rewrote `\u200d` escapes into invisible characters** in a scanner and its tests. Build
-    such strings from code points (`chr(0x200D)`) and run the scan after formatting.
+  - **Escape text such as `\u200d` arrived in files as the invisible character itself** (the AI coding
+    tool's JSON-encoded input decodes it), three times. It was first blamed on `ruff format`, which a test
+    showed to be wrong. Build such strings from code points (`chr(0x200D)`); the CI scan now catches it.
   - **The first 0.4.1 install check failed:** uv cached TestPyPI's index page from the first try, which
     didn't list the new upload yet, so every retry reused it. Mixing indexes before #43 had hidden this.
     Each retry now passes `--refresh-package`.

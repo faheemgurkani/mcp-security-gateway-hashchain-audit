@@ -42,6 +42,46 @@ The technical report is `2026-12-12-adversarial-audit.md`. This page explains ea
 - **In plain words:** `mcp-lab` reports quote what the tested gateway said. That text could add fake table rows or a tracking image to the report shown on GitHub.
 - **Now:** quoted text is shown as plain text.
 
+## The key card that never stops working (#49) 🟠 → 🟢
+
+- **Picture:** every visitor badge works forever. To cancel one, you have to shut the whole building and
+  reprint the guest list.
+- **In plain words:** session tokens never expired. The gateway read its list of tokens once at start, so
+  revoking one meant a restart.
+- **Now:**
+  - tokens can carry an expiry (`issue-token --ttl 8h`);
+  - `revoke-token` cancels one, and the gateway notices the change at the next call, with no restart;
+  - if someone damages the list while editing it, every badge stops working until it is fixed. Safer than
+    letting the cancelled one through.
+
+## The smoke alarm nobody installed (#50) 🟠 → 🟢
+
+- **Picture:** we had checked the house for gas leaks once, by hand. Nothing beeps if a leak starts
+  tomorrow.
+- **In plain words:** nothing checked automatically for committed passwords and keys, or for invisible
+  characters that can hide instructions from human reviewers.
+- **Now:** every change is checked, together with the whole history. The check also catches keys written in
+  disguise (base64), the trick from #42. While building it, invisible characters slipped into our own files three
+  times, through the way the AI coding tool passes text into files. The check caught the last one before it
+  merged.
+
+## The fire drill that only ran at home (#51) 🟠 → 🟢
+
+- **Picture:** we proved the fire doors hold, but only in a rehearsal at one person's house.
+- **In plain words:** the "go around the gateway" attacks were tested only on a workstation's Docker lab, not
+  by the automatic checks.
+- **Now:** GitHub runs those three attacks every week, and on every change that could affect them. The first
+  run blocked all three.
+
+## The safe with the combination on a sticky note (#59, still open) 🟠
+
+- **Picture:** the safe works, but if someone copies its combination onto a note anyone can read, the safe
+  doesn't complain.
+- **In plain words:** the gateway's own signing key is created readable only by its owner, but the gateway
+  uses it even when the file has been made readable by everyone.
+- **Next:** the gateway will refuse a key file others can read or change. Low risk: it needs a setup mistake
+  and someone else on the same machine.
+
 ## Summary
 
 | # | Attack | Picture | Example here | Before testing and fixing | After testing and fixing |
@@ -52,6 +92,10 @@ The technical report is `2026-12-12-adversarial-audit.md`. This page explains ea
 | #40 | DNS rebinding | receptionist answers any name | `Host: attacker.example` → 200 | 🔴 accepted | 🟢 refused |
 | #43 | CI supply chain | pencilled-in supplier address | `@v7`, `unsafe-best-match` | 🟠 movable tags, mixed indexes | 🟢 exact SHAs, one index each |
 | #47 | Report injection | suspect writes the report | a forged table row | 🔴 rendered | 🟢 shown as text |
+| #49 | Tokens that never expire | badge that works forever | revoking meant a restart | 🟠 restart needed | 🟢 expiry and live revoke |
+| #50 | No automatic secret check | no smoke alarm | a base64-encoded key in a transcript | 🟠 manual only | 🟢 every change and all history |
+| #51 | Bypass test only at home | fire drill at home | A4, A6, A8 only on a workstation | 🟠 not in CI | 🟢 weekly and on changes; all blocked |
+| #59 | Key file readable by others | combination on a sticky note | a 0644 key is accepted | 🟠 not checked | 🟠 open (low) |
 | 12 others | admin calls, impersonation, token guessing, rug pulls, secrets in Git, … | | | 🟢 already blocked, with tests | 🟢 unchanged |
 
 ## Why the fixes sit where they do
@@ -61,3 +105,4 @@ Each fix sits where an attacker can't step around it:
 - The key fix is in how the lab is wired. The model never runs where the key is.
 - The validation, flooding and DNS fixes are in the gateway. Every call passes through it.
 - The CI fixes are in the workflow files. GitHub reads those before running anything.
+- Token expiry and revocation are in the gateway's own token list, which it checks on every call.

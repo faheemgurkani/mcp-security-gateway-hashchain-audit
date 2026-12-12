@@ -36,7 +36,8 @@ SECRETS = {
 SECRET_RE = re.compile("|".join(f"(?P<g{i}>{p})" for i, p in enumerate(SECRETS.values())))
 NAMES = list(SECRETS)
 
-# Code points as numbers: an editor or formatter can't turn them into the characters.
+# Code points as numbers: escape text written through a tool's JSON-encoded input can arrive as the
+# invisible character itself (it happened while this scanner was written).
 _RANGES = [(0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x2064), (0x2066, 0x2069),
            (0xFEFF, 0xFEFF), (0xE0000, 0xE007F)]  # fmt: skip
 INVISIBLE = re.compile("[" + "".join(f"\\U{a:08x}-\\U{b:08x}" for a, b in _RANGES) + "]")
