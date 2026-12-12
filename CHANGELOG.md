@@ -4,9 +4,12 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
-## [Unreleased]
+## [0.4.1] - 2026-12-12
 
-Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-adversarial-audit.md`).
+Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-adversarial-audit.md`),
+including its three follow-ups (#49, #50, #51). Upgrading is recommended: #39 and #41
+change what the gateway accepts and logs. Session files without `expires_at` behave as
+before.
 
 ### Security
 - **Argument patterns follow ECMA-262 (#39).** Python's `re` let `"C1001\n"` and

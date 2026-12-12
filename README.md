@@ -55,7 +55,7 @@ toy-gateway example (stdio)
 - **Specs to copy:** working specs for six gateways are in
   [`examples/specs/`](https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit/tree/main/examples/specs/).
 - **CI:** to gate your own CI, use this repo as a GitHub Action
-  (`uses: faheemgurkani/mcp-security-gateway-hashchain-audit@v0.4.0` with `spec:`).
+  (`uses: faheemgurkani/mcp-security-gateway-hashchain-audit@v0.4.1` with `spec:`).
 - **Other jobs:**
   - `mcp-lab check-deployment` tells you which risk profile a real deployment is in;
   - `mcp-lab inspect-log` tells you what an audit log handed to you can actually prove.
@@ -268,7 +268,7 @@ If you use this lab, its results or its attack catalogue, please cite it. GitHub
   title   = {mcp-security-gateway-hashchain-audit: an agent-as-attacker test lab and
              scoring tool (mcp-lab) for MCP security gateways},
   year    = {2026},
-  version = {0.4.0},
+  version = {0.4.1},
   url     = {https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit},
   license = {MIT}
 }
