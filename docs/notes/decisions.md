@@ -181,7 +181,7 @@ Both checks of A16 were reproduced by hand, outside the harness.
 ### D-034 · 2026-12-12 · accepted
 **Context:** #50 asked for secret and invisible-Unicode scans in CI, for example gitleaks.
 **Decision:** a standard-library script (`scripts/scan_repo.py --history`) instead of a third-party action or binary.
-**Rationale:** it needs nothing installed or pinned, so it adds no supply-chain risk (#43). It can also check what generic scanners don't: base64 copies of an OpenRouter key, the #42 failure mode. Its ranges use code-point numbers because `ruff format` rewrote `\u` escapes into invisible characters.
+**Rationale:** it needs nothing installed or pinned, so it adds no supply-chain risk (#43). It can also check what generic scanners don't: base64 copies of an OpenRouter key, the #42 failure mode. Its ranges use code-point numbers, because escape text written through an AI coding tool's JSON-encoded input arrived as the invisible characters themselves (first wrongly blamed on `ruff format`).
 
 ### D-035 · 2026-12-12 · accepted
 **Context:** the Docker lab's bypass scenarios (A4, A6, A8) were proven only on a workstation (#51).
