@@ -34,6 +34,10 @@ Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-advers
   removes entries. The gateway re-reads the sessions file when it changes (one `stat`
   per lookup), logs `session_expired` for expired tokens, and denies every token if a
   changed file can't be parsed.
+- **CI scans for committed secrets and invisible Unicode (#50).** `scripts/scan_repo.py
+  --history` (standard library only) checks tracked files and every line ever added for
+  provider tokens, private keys, base64 copies of an OpenRouter key, and zero-width, bidi
+  and tag characters.
 - **`mcp-lab --markdown` escapes gateway text (#47).** A gateway under test could add
   rows, links or images to its own report.
 
