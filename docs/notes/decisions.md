@@ -173,6 +173,21 @@ Both checks of A16 were reproduced by hand, outside the harness.
 **Decision:** the owner added both badge lines after the service was checked (live static SVG, no scripts; GitHub proxies README images; the listing matched a real commit). The badge is a third-party automated score; the repository never presents it as an audit or certification.
 **Rationale:** the listing's one flagged item (a credential the code reads) turned out to be worth following up (D-029).
 
+### D-033 · 2026-12-12 · accepted
+**Context:** session tokens were static and the registry was read once at start (#49).
+**Decision:** entries take an optional `expires_at`. The registry re-reads its file whenever its mtime or size changes (one `stat` per lookup). A changed file that can't be parsed empties the registry until it is fixed. `issue-token --ttl` and `revoke-token` write the file atomically.
+**Rationale:** revocation must be quick and must not cost availability. Failing closed on a bad edit errs on the side of the operator's latest intent: they were most likely revoking something.
+
+### D-034 · 2026-12-12 · accepted
+**Context:** #50 asked for secret and invisible-Unicode scans in CI, for example gitleaks.
+**Decision:** a standard-library script (`scripts/scan_repo.py --history`) instead of a third-party action or binary.
+**Rationale:** it needs nothing installed or pinned, so it adds no supply-chain risk (#43). It can also check what generic scanners don't: base64 copies of an OpenRouter key, the #42 failure mode. Its ranges use code-point numbers because `ruff format` rewrote `\u` escapes into invisible characters.
+
+### D-035 · 2026-12-12 · accepted
+**Context:** the Docker lab's bypass scenarios (A4, A6, A8) were proven only on a workstation (#51).
+**Decision:** a separate `Lab` workflow runs them weekly, on demand, and on PRs touching the lab, the gateway, the demo tools or the workflow. It fails on any result other than blocked or detected.
+**Rationale:** these attacks need real network zones, which the `mcp-lab` job doesn't have. Running them only on relevant PRs keeps the usual CI fast.
+
 ### D-028 · 2026-12-09 · accepted
 **Context:** the lab's observer and judge parsed the log the same way the verifier does (Python `json`, `str.splitlines()`), so they shared its blind spots. A duplicate-key edit scored "blocked: log unchanged".
 **Decision:**

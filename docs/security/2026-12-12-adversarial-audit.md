@@ -178,11 +178,20 @@ The gateway now compiles patterns with `$` → `\Z` and `re.ASCII`, for `pattern
   - `spec.py` runs the commands written in a gateway spec through `/bin/sh` by design: a spec is code, as its docs say.
 - **The M8ven listing's own findings:** "no credential exfiltration, no sensitive file access, no obfuscation" in static analysis. That held for the code, but static analysis could not see the runtime exposure in #42.
 
-## Open, by choice
+## Follow-ups, closed the same day (released in 0.4.1)
 
-- **#49 (low):** session tokens don't expire, and revoking one needs a restart.
-- **#50 (low):** secret and invisible-Unicode scans aren't yet CI checks.
-- **#51 (high if it regressed):** the bypass scenarios (A4, A6, A8) are proven in the Docker lab but not in CI.
+- **#49 (PR #53):** session tokens take `expires_at` (`issue-token --ttl`), `revoke-token` removes them,
+  and the gateway re-reads its sessions file on change, so revoking needs no restart. A changed file that
+  can't be parsed denies every token (fail closed). Expired tokens are logged as `session_expired`.
+- **#50 (PR #54):** the `scan` CI job runs `scripts/scan_repo.py --history`. It checks provider tokens,
+  base64-encoded OpenRouter keys and invisible Unicode, in tracked files and every line in history.
+- **#51 (PR #55):** the `Lab` workflow runs A4, A6 and A8 in the Docker lab weekly, on demand, and on PRs
+  touching the lab or gateway. First run: all three blocked.
+
+With these, core #6 and E11 move from 0.7 to proven (1.0). Core 14: 96.1 (A band, but capped at B by the
+open, reasoned-only core #14). Extended: 96.2.
+
+## Open, by choice
 - **Regular expressions from a tool's own schema** run against agent input, so a malicious tool server could ship a catastrophic pattern. That needs a compromised tool zone, which is outside the threat model. Operators who distrust a tool server should give it an `--arg-rules` entry.
 - **`unevaluatedProperties`** still matches `patternProperties` with Python's `re`. Closed schemas don't use it.
 - **Owner actions:**
