@@ -170,4 +170,14 @@ A running log of what was learned while building and testing: surprises, SDK qui
     `\d` are looser than ECMA-262's.
   - **Fail-closed turns resource exhaustion into an outage.** Bound what an
     unauthenticated caller can make you write.
+- 2026-12-12 [audit follow-ups, 0.4.1] **#49, #50, #51 closed; 0.4.1 released.** Expiring and revocable
+  tokens (D-033), a secret/Unicode scan in CI (D-034), and the Docker lab's bypass scenarios in CI (D-035;
+  first run: A4, A6, A8 blocked). Lessons:
+  - **`ruff format` rewrote `\u200d` escapes into invisible characters** in a scanner and its tests. Build
+    such strings from code points (`chr(0x200D)`) and run the scan after formatting.
+  - **The first 0.4.1 install check failed:** uv cached TestPyPI's index page from the first try, which
+    didn't list the new upload yet, so every retry reused it. Mixing indexes before #43 had hidden this.
+    Each retry now passes `--refresh-package`.
+  - **A status check written as a substring match** (`pypi:completed` also matches
+    `testpypi:completed`) ended a release watcher early. Match the exact job name.
 
