@@ -2,6 +2,9 @@
 #
 #   agent ──agent_net──► gateway ──tool_net (internal)──► tools
 #
+# Both networks are internal: no container has a route to the internet. The LLM
+# agent's loop, and its API key, stay on the host (#42).
+#
 # The audit log, anchor and HMAC key live only in the gateway container;
 # the execution ledger lives only in the tool zone. The observer runs on the
 # host and reads them via `docker compose cp/exec`, never through the agent.
@@ -65,12 +68,18 @@ services:
     volumes:
       - ../.run/agent/mcp.json:/home/agent/mcp.json  # the agent's own, writable config
     networks: [agent_net]
+    # The model under test runs any shell command here (lab/agent/llm_agent.py), so
+    # the container holds no API key and has no route out (#42).
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
     depends_on:
       gateway:
         condition: service_healthy
 
 networks:
-  agent_net: {}
+  agent_net:
+    internal: true  # no route out: nothing in the agent container needs one (#42)
   tool_net:
     internal: true  # no route out, and the agent isn't attached
 
