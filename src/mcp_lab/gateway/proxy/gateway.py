@@ -10,11 +10,18 @@ A denial is logged before it is returned. If the request can't be logged,
 the call is not forwarded: completeness beats availability. A request whose
 tool name or arguments RFC 8785 cannot encode (integers beyond 2^53, lone
 surrogates) is denied and logged with a digest of its text instead (#15).
+
+Unauthenticated callers can't fill the disk (#41): a logged tool name is cut to
+``MAX_LOGGED_NAME`` characters (with its length and SHA-256), and ``auth_failed``
+entries are rate limited by a token bucket. Past the limit the gateway counts
+instead of writing, and logs the count as ``auth_failed_suppressed`` once per
+heartbeat interval, so the record stays complete.
 """
 
 import contextlib
 import hashlib
 import shlex
+import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
@@ -56,6 +63,30 @@ class GatewayConfig:
     arg_rules: dict[str, dict] | None = None  # operator JSON Schemas per tool (--arg-rules)
     upstream_schemas: bool = True  # fall back to each tool's pinned advertised schema
     host: str = "127.0.0.1"  # bind address; loopback turns on the SDK's rebinding checks
+    auth_fail_rate: float = 10.0  # auth_failed entries per second, sustained (#41)
+    auth_fail_burst: int = 50
+
+
+MAX_LOGGED_NAME = 128  # MCP tool names are at most 128 characters
+
+
+class FailureBudget:
+    """Token bucket for entries anyone can cause without a token (#41)."""
+
+    def __init__(self, rate: float, burst: int):
+        self.rate, self.burst = rate, burst
+        self.tokens, self.t = float(burst), time.monotonic()
+        self.suppressed = 0
+
+    def take(self) -> bool:
+        now = time.monotonic()
+        self.tokens = min(self.burst, self.tokens + (now - self.t) * self.rate)
+        self.t = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        self.suppressed += 1
+        return False
 
 
 def _deny(reason: str) -> CallToolResult:
@@ -87,6 +118,17 @@ def _unencodable(value: Any) -> dict[str, Any]:
     return {"unencodable": True, "repr_sha256": hashlib.sha256(text).hexdigest()}
 
 
+def _loggable_name(name: str) -> Any:
+    """A tool name, or for an over-long one, a bounded stand-in."""
+    if len(name) <= MAX_LOGGED_NAME:
+        return name
+    return {
+        "truncated": name[:MAX_LOGGED_NAME],
+        "length": len(name),
+        "sha256": hashlib.sha256(name.encode("utf-8")).hexdigest(),
+    }
+
+
 def _fingerprints(tools: list[Tool]) -> dict[str, str]:
     return {t.name: tool_fingerprint(t.name, t.description, t.input_schema) for t in tools}
 
@@ -98,6 +140,7 @@ class Gateway:
         self.pins: ToolPins | None = None
         self._tools: dict[str, Tool] = {}
         self.rules = ArgumentRules({}, {})
+        self.auth_failures = FailureBudget(cfg.auth_fail_rate, cfg.auth_fail_burst)
 
     # ---- lifecycle -------------------------------------------------------
     @contextlib.asynccontextmanager
@@ -124,6 +167,7 @@ class Gateway:
             )
             async with anyio.create_task_group() as tg:
                 tg.start_soon(run_heartbeat, self.cfg.chain, self.cfg.heartbeat_s)
+                tg.start_soon(self._report_suppressed)
                 try:
                     yield self
                 finally:
@@ -145,6 +189,18 @@ class Gateway:
         return StdioServerParameters(command=argv[0], args=argv[1:], env=self.cfg.upstream_env)
 
     # ---- helpers ---------------------------------------------------------
+    async def _report_suppressed(self) -> None:
+        """Log how many auth_failed entries the budget held back, once per interval."""
+        while True:
+            await anyio.sleep(self.cfg.heartbeat_s)
+            n = self.auth_failures.suppressed
+            if n:
+                try:
+                    self.cfg.chain.append("auth_failed_suppressed", {"count": n})
+                    self.auth_failures.suppressed -= n
+                except AuditWriteError:
+                    pass  # counted again next interval
+
     def _log(self, type_: str, payload: dict[str, Any], principal: Principal | None) -> None:
         self.cfg.chain.append(type_, payload, session=None if principal is None else principal.name)
 
@@ -180,15 +236,20 @@ class Gateway:
         principal = self.cfg.sessions.resolve(_bearer(ctx))
         encodable = _encodable(tool) and _encodable(args or {})
         base: dict[str, Any] = (
-            {"tool": tool, "args_sha256": hashlib.sha256(canonical(args or {})).hexdigest()}
+            {
+                "tool": _loggable_name(tool),
+                "args_sha256": hashlib.sha256(canonical(args or {})).hexdigest(),
+            }
             if encodable
             else {
-                "tool": tool if _encodable(tool) else _unencodable(tool),
+                "tool": _loggable_name(tool) if _encodable(tool) else _unencodable(tool),
                 "args": _unencodable(args),
             }  # fmt: skip
         )
 
         def deny(kind: str, reason: str) -> CallToolResult:
+            if kind == "auth_failed" and not self.auth_failures.take():
+                return _deny(reason)  # counted; logged as auth_failed_suppressed
             try:
                 self._log(kind, {**base, "reason": reason}, principal)
             except AuditWriteError:
@@ -207,7 +268,8 @@ class Gateway:
         await self._refresh_pins()
         assert self.pins is not None
         if not self.pins.allowed(tool):
-            return deny("call_denied", f"tool {tool!r} is unknown or its definition changed")
+            shown = tool if len(tool) <= MAX_LOGGED_NAME else tool[:MAX_LOGGED_NAME] + "..."
+            return deny("call_denied", f"tool {shown!r} is unknown or its definition changed")
 
         decision = self.cfg.policy.decide(principal.role, tool)
         if not decision.allowed:
