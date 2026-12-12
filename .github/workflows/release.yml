@@ -9,12 +9,16 @@ on:
   push:
     tags: ["v*"]
 
+# Each job gets only what it needs; the publish jobs add id-token: write (#43).
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.12"
       - name: Tag matches the package version
@@ -28,7 +32,7 @@ jobs:
       - name: Audit the distributions
         run: uv run python scripts/check_dist.py dist
       - run: uvx twine check --strict dist/*
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
@@ -42,11 +46,11 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
 
@@ -54,22 +58,25 @@ jobs:
     needs: testpypi
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.12"
       - name: Install from TestPyPI and score the toy gateway
         run: |
           v=${GITHUB_REF_NAME#v}
+          # Only our own package comes from TestPyPI (--no-deps); its dependencies come
+          # from PyPI alone. Mixing the indexes with unsafe-best-match let anyone's
+          # TestPyPI upload of a dependency name win (dependency confusion, #43).
           # The index can take a moment to show a new upload.
           for i in 1 2 3 4 5 6; do
             uv venv -q --clear /tmp/v && uv pip install -q --python /tmp/v/bin/python \
-              --index-url https://test.pypi.org/simple/ \
-              --extra-index-url https://pypi.org/simple/ \
-              --index-strategy unsafe-best-match \
+              --no-deps --index-url https://test.pypi.org/simple/ \
               "mcp-gateway-lab==$v" && break
             sleep 20
           done
+          /tmp/v/bin/python -c "import importlib.metadata as m; print('\n'.join(r for r in m.requires('mcp-gateway-lab') if 'extra ==' not in r))" > /tmp/deps.txt
+          uv pip install -q --python /tmp/v/bin/python --index-url https://pypi.org/simple/ -r /tmp/deps.txt
           /tmp/v/bin/mcp-lab version | grep -x "$v"
           cd /tmp && PATH="/tmp/v/bin:$PATH" mcp-lab score --reference \
             "$GITHUB_WORKSPACE/examples/specs/toy-gateway.yaml" --fail-on never
@@ -83,8 +90,8 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
