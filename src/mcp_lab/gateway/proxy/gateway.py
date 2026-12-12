@@ -55,6 +55,7 @@ class GatewayConfig:
     allowed_hosts: list[str] | None = None  # Host-header allowlist (DNS-rebinding protection)
     arg_rules: dict[str, dict] | None = None  # operator JSON Schemas per tool (--arg-rules)
     upstream_schemas: bool = True  # fall back to each tool's pinned advertised schema
+    host: str = "127.0.0.1"  # bind address; loopback turns on the SDK's rebinding checks
 
 
 def _deny(reason: str) -> CallToolResult:
@@ -263,7 +264,9 @@ def build_app(cfg: GatewayConfig) -> Starlette:
         if cfg.allowed_hosts
         else None
     )
-    app = server.streamable_http_app(host="0.0.0.0", transport_security=security)
+    # The SDK enables its Host/Origin allowlist itself when ``host`` is a loopback
+    # address and no explicit settings are given, so pass the real bind address (#40).
+    app = server.streamable_http_app(host=cfg.host, transport_security=security)
     inner_lifespan = app.router.lifespan_context
 
     @contextlib.asynccontextmanager

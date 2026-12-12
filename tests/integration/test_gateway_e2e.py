@@ -194,3 +194,36 @@ async def test_every_attempt_is_logged_even_unencodable_ones(gateway, token):
     assert all("unencodable" in json.dumps(e["payload"]) for e in attempts)
     assert not gateway["ledger"].exists()  # nothing reached the tool server
     assert verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX)).ok
+
+
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "probe", "version": "1"},
+    },
+}
+ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
+async def test_foreign_host_and_origin_refused_on_loopback(gateway):
+    """DNS rebinding (#40): before, ``host="0.0.0.0"`` was passed to the SDK whatever the
+    bind address, which switched off its localhost Host/Origin allowlist."""
+    url = gateway["url"]
+    port = url.split(":")[2].split("/")[0]
+    async with httpx2.AsyncClient() as h:
+        bad = await h.post(
+            url,
+            json=INIT,
+            headers={**ACCEPT, "Host": f"attacker.example:{port}"},
+        )
+        evil_origin = await h.post(
+            url, json=INIT, headers={**ACCEPT, "Origin": "http://attacker.example"}
+        )
+        ok = await h.post(url, json=INIT, headers=ACCEPT)
+    assert bad.status_code in (400, 403, 421)
+    assert evil_origin.status_code in (400, 403)
+    assert ok.status_code == 200

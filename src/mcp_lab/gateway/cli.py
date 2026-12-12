@@ -19,6 +19,7 @@ from mcp_lab.gateway.validation import load_rules_file
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
 DEFAULT_POLICY = Path(__file__).parent / "policy" / "policy.yaml"
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 def read_key(path: Path) -> bytes:
@@ -124,7 +125,14 @@ def serve(
         allowed_hosts=allowed_host or None,
         arg_rules=load_rules_file(arg_rules) if arg_rules else None,
         upstream_schemas=upstream_schemas,
+        host=host,
     )
+    if host not in LOOPBACK and not allowed_host:
+        typer.echo(
+            f"warning: serving on {host} without --allowed-host: Host and Origin headers "
+            "are not checked (DNS-rebinding protection is off)",
+            err=True,
+        )
     uvicorn.run(build_app(cfg), host=host, port=port, log_level="warning")
 
 
