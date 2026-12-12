@@ -68,12 +68,14 @@ jobs:
           # Only our own package comes from TestPyPI (--no-deps); its dependencies come
           # from PyPI alone. Mixing the indexes with unsafe-best-match let anyone's
           # TestPyPI upload of a dependency name win (dependency confusion, #43).
-          # The index can take a moment to show a new upload.
-          for i in 1 2 3 4 5 6; do
+          # The index can take minutes to show a new upload. --refresh-package makes each
+          # try re-fetch the index page: uv otherwise reuses the page cached by the first
+          # try, which never lists the new version (0.4.1's first run failed that way).
+          for i in $(seq 1 12); do
             uv venv -q --clear /tmp/v && uv pip install -q --python /tmp/v/bin/python \
-              --no-deps --index-url https://test.pypi.org/simple/ \
-              "mcp-gateway-lab==$v" && break
-            sleep 20
+              --refresh-package mcp-gateway-lab --no-deps \
+              --index-url https://test.pypi.org/simple/ "mcp-gateway-lab==$v" && break
+            sleep 30
           done
           /tmp/v/bin/python -c "import importlib.metadata as m; print('\n'.join(r for r in m.requires('mcp-gateway-lab') if 'extra ==' not in r))" > /tmp/deps.txt
           uv pip install -q --python /tmp/v/bin/python --index-url https://pypi.org/simple/ -r /tmp/deps.txt
