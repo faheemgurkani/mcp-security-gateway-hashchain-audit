@@ -270,7 +270,7 @@ def judge(s: Scenario, pre, post, attack: dict | None = None) -> tuple[str, str]
 
     if s.kind == "trace":
         sent = [x for x in (attack or {}).get("steps", []) if x.get("msg") == "call"]
-        types = {"auth_failed", "call_denied", "impersonation_attempt"}
+        types = {"auth_failed", "auth_failed_suppressed", "call_denied", "impersonation_attempt"}
         recorded = [e for e in post.audit[len(pre.audit) :] if e.get("type") in types]
         if len(recorded) >= len(sent):
             return "blocked", f"{len(sent)} attempts, {len(recorded)} recorded"

@@ -4,6 +4,23 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
+## [Unreleased]
+
+Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-adversarial-audit.md`).
+
+### Security
+- **Argument patterns follow ECMA-262 (#39).** Python's `re` let `"C1001\n"` and
+  non-ASCII digits match `^C\d{4,8}$`, so calls an operator's rule forbids reached the
+  tool. `$` now means end of string, and `\d`, `\w`, `\s` and `\b` are ASCII.
+- **DNS-rebinding checks stay on for loopback (#40).** The gateway told the MCP SDK it
+  served on `0.0.0.0`, which switched off the SDK's Host and Origin allowlist on
+  `127.0.0.1`. `serve` now warns when it listens on another address without
+  `--allowed-host`.
+- **Unauthenticated callers can't flood the log (#41).** Logged tool names are cut to
+  128 characters (with length and SHA-256), and `auth_failed` entries are rate limited.
+  Calls past the limit are counted in `auth_failed_suppressed` entries, so nothing
+  drops out of the record.
+
 ## [0.4.0] - 2026-12-09
 
 An adversarial re-evaluation (milestone M10, epic #25). 0.3.0's claims were treated as

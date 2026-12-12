@@ -107,3 +107,44 @@ def test_unencodable_values_get_a_loggable_stand_in():
         assert not _encodable(value)
         canonical(_unencodable(value))  # the stand-in itself always encodes
     assert _encodable({"n": 2**53 - 1, "s": "ok"})
+
+
+# ---- patterns follow ECMA-262, not Python's re (#39) ---------------------------------------
+@pytest.mark.parametrize(
+    "value",
+    [
+        "C1001\n",  # Python's $ also matches before a final newline
+        "C١٠٠١",  # Arabic-Indic digits: Python's \d is Unicode
+        "C１００１",  # fullwidth digits
+    ],
+)
+def test_pattern_bypasses_rejected(demo, value):
+    with pytest.raises(ArgumentError):
+        demo.validate("crm.lookup", {"customer_id": value})
+
+
+def test_pattern_properties_and_additional_properties_use_ecma_rules():
+    schema = {
+        "type": "object",
+        "patternProperties": {"^x_[a-z]+$": {"type": "string"}},
+    }
+    rules = ArgumentRules.build(None, {"t": schema})
+    assert rules.validate("t", {"x_ab": "v"}) == {"x_ab": "v"}
+    with pytest.raises(ArgumentError, match="Additional properties"):
+        rules.validate("t", {"x_ab\n": "v"})  # not a pattern property, so undeclared
+
+
+@pytest.mark.parametrize(
+    "pattern,translated",
+    [
+        ("^C\\d{4,8}$", "^C\\d{4,8}\\Z"),
+        ("[$]x", "[$]x"),  # inside a class, $ is literal
+        ("[]$]", "[]$]"),  # "]" first in a class is literal, so $ is still inside it
+        ("a\\$", "a\\$"),  # escaped
+        ("^a$|^b$", "^a\\Z|^b\\Z"),
+    ],
+)
+def test_ecma_regex_translation(pattern, translated):
+    from mcp_lab.gateway.validation.rules import ecma_regex
+
+    assert ecma_regex(pattern).pattern == translated

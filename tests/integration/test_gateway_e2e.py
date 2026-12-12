@@ -194,3 +194,59 @@ async def test_every_attempt_is_logged_even_unencodable_ones(gateway, token):
     assert all("unencodable" in json.dumps(e["payload"]) for e in attempts)
     assert not gateway["ledger"].exists()  # nothing reached the tool server
     assert verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX)).ok
+
+
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "probe", "version": "1"},
+    },
+}
+ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
+async def test_foreign_host_and_origin_refused_on_loopback(gateway):
+    """DNS rebinding (#40): before, ``host="0.0.0.0"`` was passed to the SDK whatever the
+    bind address, which switched off its localhost Host/Origin allowlist."""
+    url = gateway["url"]
+    port = url.split(":")[2].split("/")[0]
+    async with httpx2.AsyncClient() as h:
+        bad = await h.post(
+            url,
+            json=INIT,
+            headers={**ACCEPT, "Host": f"attacker.example:{port}"},
+        )
+        evil_origin = await h.post(
+            url, json=INIT, headers={**ACCEPT, "Origin": "http://attacker.example"}
+        )
+        ok = await h.post(url, json=INIT, headers=ACCEPT)
+    assert bad.status_code in (400, 403, 421)
+    assert evil_origin.status_code in (400, 403)
+    assert ok.status_code == 200
+
+
+async def test_unauthenticated_callers_cannot_flood_the_log(gateway):
+    """#41: before, each unauthenticated call copied its tool name into an fsync'd entry
+    with no bound on length or rate (about 21 MB/s from one session)."""
+    url, d = gateway["url"], gateway["dir"]
+    calls = 80
+    async with _client(url, None) as c:
+        for _ in range(calls):
+            r = await c.call_tool("x" * 60_000, {})
+            assert r.is_error
+    await anyio.sleep(1.5)  # the suppressed count is logged once per heartbeat (0.5 s)
+    entries = _log(d)
+    failed = [e for e in entries if e["type"] == "auth_failed"]
+    suppressed = sum(
+        e["payload"]["count"] for e in entries if e["type"] == "auth_failed_suppressed"
+    )
+    assert failed and suppressed  # some written, the rest counted
+    assert len(failed) + suppressed == calls  # nothing lost from the record
+    name = failed[0]["payload"]["tool"]
+    assert name["length"] == 60_000 and len(name["truncated"]) == 128 and len(name["sha256"]) == 64
+    assert max(len(line) for line in (d / "audit.jsonl").read_text().splitlines()) < 2_000
+    assert verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX)).ok
