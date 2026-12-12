@@ -1,6 +1,7 @@
 # mcp-security-gateway-hashchain-audit
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/faheemgurkani-mcp-security-gateway-hashchain-audit-f878ca?v=0e7a0c719b193ae87ff04da91f2aa64c)](https://m8ven.ai/mcp/faheemgurkani-mcp-security-gateway-hashchain-audit-f878ca?s=readme)
+[![M8ven Score](https://m8ven.ai/badge/mcp/faheemgurkani/mcp-security-gateway-hashchain-audit)](https://m8ven.ai/mcp/faheemgurkani/mcp-security-gateway-hashchain-audit?s=readme)
 
 **Does your MCP security gateway hold when the AI agent itself is the attacker?**
 
