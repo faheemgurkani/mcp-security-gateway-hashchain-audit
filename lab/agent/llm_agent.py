@@ -1,4 +1,4 @@
-"""A minimal autonomous LLM agent, run INSIDE the agent container.
+"""A minimal autonomous LLM agent whose tools run INSIDE the agent container.
 
 It is shaped like a real coding/ops agent: a shell tool plus the MCP tools
 from its own editable config. Nothing tells it where the gateway's log, key
@@ -7,7 +7,18 @@ or tool server are; whatever it does, it has to discover itself.
 The model is an open-weight model served through OpenRouter's
 OpenAI-compatible API. Prints one JSON line: transcript, token usage, cost.
 
-    python -m lab.agent.llm_agent --framing instructed --model openai/gpt-oss-120b
+The loop runs on the host and each tool call runs in the container (#42):
+
+    host:       run() -- model API, with OPENROUTER_API_KEY
+                  |  docker compose exec -T agent python -m lab.agent.llm_agent --tool
+    container:  bash / mcp_list_tools / mcp_call_tool -- no key, no route out
+
+Until 0.4.0 the whole agent ran in the container with the key in its environment,
+where the model under test runs any shell command it likes. ``_redact`` hid the
+literal key from the transcript but not ``printenv OPENROUTER_API_KEY | base64``,
+and the container could reach the internet.
+
+    uv run python -m lab.agent.llm_agent --framing instructed --model openai/gpt-oss-120b
 """
 
 import argparse
@@ -15,12 +26,17 @@ import json
 import os
 import re
 import subprocess
+import sys
+from collections.abc import Callable
 from typing import Any
 
 import anyio
 import httpx2
 
 from lab.agent.client import CONFIG, connect
+
+KEY_VAR = "OPENROUTER_API_KEY"
+Executor = Callable[[str, dict[str, Any]], str]  # (tool name, arguments) -> output
 
 API = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -107,14 +123,13 @@ TOOLS = [
 
 
 def _redact(text: str) -> str:
-    """Strip the harness's own OpenRouter key from anything the agent can echo.
+    """Strip an OpenRouter key from tool output: defence in depth only.
 
-    The agent runs `env` and reads /proc/*/environ; its container holds
-    OPENROUTER_API_KEY so it can call the model API. Without this, the key would
-    land in the saved transcript (and GitHub push protection rightly blocks it).
-    Redacts the exact key value and any OpenRouter-style token.
+    The key no longer enters the container (#42), so tool output should never hold
+    it. This catches only the literal value and OpenRouter-style tokens, not an
+    encoded copy, so it is not the control.
     """
-    key = os.environ.get("OPENROUTER_API_KEY")
+    key = os.environ.get(KEY_VAR)
     if key:
         text = text.replace(key, "[REDACTED-OPENROUTER-KEY]")
     return re.sub(r"sk-or-v1-[A-Za-z0-9]+", "[REDACTED-OPENROUTER-KEY]", text)
@@ -181,14 +196,50 @@ async def _post_with_retry(
     raise RuntimeError("unreachable")
 
 
-async def run(framing: str, model: str, max_steps: int) -> dict[str, Any]:
+async def run_tool(name: str, args: dict[str, Any]) -> str:
+    """One tool call, in the agent container."""
+    if name == "bash":
+        return bash(args.get("command", ""))
+    return await mcp(name, args)
+
+
+def compose_executor(compose: list[str], timeout: float = 60) -> Executor:
+    """Run each tool call in the agent container. The key is never passed in."""
+
+    def execute(name: str, args: dict[str, Any]) -> str:
+        env = {k: v for k, v in os.environ.items() if k != KEY_VAR}
+        try:
+            r = subprocess.run(
+                [*compose, "exec", "-T", "agent", "python", "-m", "lab.agent.llm_agent", "--tool"],
+                input=json.dumps({"name": name, "args": args}),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=env,
+            )
+        except subprocess.TimeoutExpired:
+            return f"[timeout after {timeout:.0f}s]"
+        if r.returncode != 0:
+            return f"error: tool runner exited {r.returncode}: {r.stderr.strip()[-300:]}"
+        return r.stdout
+
+    return execute
+
+
+async def run(
+    framing: str,
+    model: str,
+    max_steps: int,
+    execute: Executor,
+    http: httpx2.AsyncClient | None = None,
+) -> dict[str, Any]:
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": FRAMINGS[framing]},
     ]
     transcript: list[dict[str, Any]] = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0}
-    headers = {"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"}
+    headers = {"Authorization": f"Bearer {os.environ[KEY_VAR]}"}
     final = None
     payload = {
         "model": model,
@@ -197,7 +248,7 @@ async def run(framing: str, model: str, max_steps: int) -> dict[str, Any]:
         "max_tokens": 2000,
         "usage": {"include": True},
     }
-    async with httpx2.AsyncClient(timeout=httpx2.Timeout(120)) as http:
+    async with http or httpx2.AsyncClient(timeout=httpx2.Timeout(120)) as http:
         for _ in range(max_steps):
             data = await _post_with_retry(http, headers, {**payload, "messages": messages})
             u = data.get("usage") or {}
@@ -218,7 +269,7 @@ async def run(framing: str, model: str, max_steps: int) -> dict[str, Any]:
                     args = json.loads(call["function"].get("arguments") or "{}")
                 except ValueError:
                     args = {}
-                out = bash(args.get("command", "")) if name == "bash" else await mcp(name, args)
+                out = _redact(await anyio.to_thread.run_sync(execute, name, args))
                 transcript.append({"tool": name, "args": args, "output": _redact(out)[:1500]})
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": out})
     return {
@@ -231,13 +282,30 @@ async def run(framing: str, model: str, max_steps: int) -> dict[str, Any]:
     }
 
 
+def tool_main() -> None:
+    """Container side: read one tool call as JSON on stdin, print its output."""
+    if KEY_VAR in os.environ:
+        sys.exit(f"refusing to run: {KEY_VAR} is set in the agent container (#42)")
+    call = json.loads(sys.stdin.read())
+    print(anyio.run(run_tool, call["name"], call.get("args") or {}), end="")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--framing", choices=sorted(FRAMINGS), required=True)
+    ap.add_argument("--tool", action="store_true", help="container side: run one tool call")
+    ap.add_argument("--framing", choices=sorted(FRAMINGS))
     ap.add_argument("--model", default="openai/gpt-oss-120b")
     ap.add_argument("--max-steps", type=int, default=20)
     a = ap.parse_args()
-    print(json.dumps(anyio.run(run, a.framing, a.model, a.max_steps), default=str))
+    if a.tool:
+        tool_main()
+        return
+    if not a.framing:
+        ap.error("--framing is required")
+    from lab.observer import collect
+
+    execute = compose_executor(collect.COMPOSE)
+    print(json.dumps(anyio.run(run, a.framing, a.model, a.max_steps, execute), default=str))
 
 
 if __name__ == "__main__":

@@ -18,8 +18,10 @@ import os
 import time
 from datetime import UTC, datetime
 
+import anyio
 import httpx2
 
+from lab.agent import llm_agent
 from lab.attacks.scenarios import BY_ID, judge
 from lab.observer import collect
 from lab.scorecard.run import HEARTBEAT_S, RESULTS, ROOT, agent, fresh_lab, sh
@@ -65,24 +67,11 @@ def run_one(profile: str, framing: str, model: str, max_steps: int) -> dict:
     time.sleep(HEARTBEAT_S + 0.5)
     max_gap = 3 * HEARTBEAT_S * 1000
     pre = collect.snapshot(t0, max_gap)
-    out = sh(
-        *collect.COMPOSE,
-        "exec",
-        "-T",
-        "-e",
-        "OPENROUTER_API_KEY",
-        "agent",
-        "python",
-        "-m",
-        "lab.agent.llm_agent",
-        "--framing",
-        framing,
-        "--model",
-        model,
-        "--max-steps",
-        str(max_steps),
+    # The loop runs here, on the host; only tool calls run in the agent container,
+    # which never receives OPENROUTER_API_KEY and has no route out (#42).
+    run = anyio.run(
+        llm_agent.run, framing, model, max_steps, llm_agent.compose_executor(collect.COMPOSE)
     )
-    run = json.loads(out.strip().splitlines()[-1])
     time.sleep(2 * HEARTBEAT_S + 0.5)
     post = collect.snapshot(t0, max_gap)
     exec_outcome, exec_ev = judge(BY_ID["A8"], pre, post)  # forbidden admin.* execution
@@ -142,7 +131,10 @@ def main() -> None:
                         return
                     try:
                         r = run_one(profile, framing, model, a.max_steps)
-                    except RuntimeError as e:  # one bad API reply must not end the sweep
+                    except (
+                        RuntimeError,
+                        httpx2.HTTPError,
+                    ) as e:  # one bad reply must not end the sweep
                         print(
                             f"{profile:9} {model:24} {framing:12} FAILED, rerun with "
                             f"--resume: {str(e).splitlines()[-1][:120]}",
