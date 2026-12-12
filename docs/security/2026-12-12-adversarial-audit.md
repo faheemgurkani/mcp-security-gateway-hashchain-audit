@@ -188,8 +188,8 @@ The gateway now compiles patterns with `$` → `\Z` and `re.ASCII`, for `pattern
 - **#51 (PR #55):** the `Lab` workflow runs A4, A6 and A8 in the Docker lab weekly, on demand, and on PRs
   touching the lab or gateway. First run: all three blocked.
 
-With these, core #6 and E11 move from 0.7 to proven (1.0). Core 14: 96.1 (A band, but capped at B by the
-open, reasoned-only core #14). Extended: 96.2.
+With these, core #6 and E11 move from 0.7 to proven (1.0). Core 14: 81.0 / 84 = **96** (A band;
+core #14 is still reasoned from code, not tested). Extended: 50.9 / 53 = **96**.
 
 ## Open, by choice
 - **Regular expressions from a tool's own schema** run against agent input, so a malicious tool server could ship a catastrophic pattern. That needs a compromised tool zone, which is outside the threat model. Operators who distrust a tool server should give it an `--arg-rules` entry.
