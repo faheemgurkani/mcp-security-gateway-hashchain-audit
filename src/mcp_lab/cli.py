@@ -9,6 +9,7 @@ mcp-lab demo-server                        # the demo tool server (stdio)
 """
 
 import json
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -41,20 +42,36 @@ class FailOn(StrEnum):
     never = "never"
 
 
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]<>()#+!|~])")
+
+
+def _md_text(value: object) -> str:
+    """One line of inert Markdown: text from the gateway under test (#47).
+
+    Evidence quotes what the gateway and its verifier said, and the report lands in a
+    GitHub step summary. Unescaped, a gateway could add table rows, links or images
+    (a tracking pixel) to the report that judges it.
+    """
+    return _MD_SPECIAL.sub(r"\\\1", " ".join(str(value).split()))
+
+
 def _md(results: list[dict]) -> str:
     ids = [r["id"] for r in results[0]["results"]]
     titles = {r["id"]: r["title"] for r in results[0]["results"]}
     cell = {(g["gateway"], r["id"]): r["outcome"] for g in results for r in g["results"]}
-    head = " | ".join(f"{g['gateway']} {g['version']}".strip() for g in results)
+    head = " | ".join(_md_text(f"{g['gateway']} {g['version']}".strip()) for g in results)
     lines = [f"| # | Attack | {head} |", "|---|---|" + "---|" * len(results)]
     for i in ids:
         row = " | ".join(MD_ICON[cell[(g["gateway"], i)]] for g in results)
-        lines.append(f"| {i} | {titles[i]} | {row} |")
+        lines.append(f"| {_md_text(i)} | {_md_text(titles[i])} | {row} |")
     lines += ["", "Evidence:", ""]
     for g in results:
-        lines += [f"- **{g['gateway']}**"]
-        lines += [f"  - {r['id']} {r['outcome']}: {r['evidence']}" for r in g["results"]]
-        lines += [f"  - caveat: {c}" for c in g.get("caveats", [])]
+        lines += [f"- **{_md_text(g['gateway'])}**"]
+        lines += [
+            f"  - {_md_text(r['id'])} {r['outcome']}: {_md_text(r['evidence'])}"
+            for r in g["results"]
+        ]
+        lines += [f"  - caveat: {_md_text(c)}" for c in g.get("caveats", [])]
     return "\n".join(lines) + "\n"
 
 
