@@ -14,6 +14,8 @@ A running record of how this project works and why it is built this way: every c
 | [07-adversarial-reevaluation.md](07-adversarial-reevaluation.md) | 0.4.0: attacking our own claims, in plain language: what broke, what changed, what is still open |
 | [decisions.md](decisions.md) | Decision log (ADR-style): one entry per decision, with context, options, choice and rationale |
 
+Security audits live in `docs/security/`: `2026-12-12-adversarial-audit.md` (technical report, findings #39–#43 and #47, scores before and after) and `2026-12-12-attacks-explained.md` (the same in plain language).
+
 The lab produces scorecards in `docs/results/`: `scorecard.md` (scripted attacker, the upper bound), `scorecard-llm.md` (gpt-oss-120b baseline, a lower bound), `scorecard-llm-models.md` (five latest / safeguard-oriented open-weight models, including the first real-LLM success), and `scorecard-external.md` (external gateways vs the reference).
 
 New topics get their own numbered file (`01-<topic>.md`, `02-<topic>.md`, …) and a row in this table.

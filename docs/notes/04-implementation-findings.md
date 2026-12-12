@@ -155,3 +155,19 @@ A running log of what was learned while building and testing: surprises, SDK qui
     NUL-suffixed keys (SQLite).
   - **Overhead:** the gateway adds 4.0 ms per call at p50 on Linux. Two fsync'd writes
     dominate; forward-secure keys add 0.15 ms.
+- 2026-12-12 [audit] **Adversarial audit (`docs/security/2026-12-12-adversarial-audit.md`).**
+  The M8ven listing noted that the repository reads `OPENROUTER_API_KEY`; following that
+  up found the key in the container where the LLM attacker runs shell, behind redaction
+  that encoded copies pass (#42). Five more findings: argument patterns (#39), log
+  flooding without a token (#41), DNS rebinding on loopback (#40), CI pins and TestPyPI
+  dependency confusion (#43), Markdown injection in reports (#47). All fixed with a test
+  that failed first. Lessons:
+  - **A secret never goes where an untrusted model executes.** Redaction is not a
+    control; the M7b incident (2026-11-09) treated a symptom.
+  - **A library's defaults can switch off a protection you never saw.** Passing
+    `host="0.0.0.0"` to the SDK disabled its own DNS-rebinding defence.
+  - **"Validated against JSON Schema" depends on the regex engine.** Python's `$` and
+    `\d` are looser than ECMA-262's.
+  - **Fail-closed turns resource exhaustion into an outage.** Bound what an
+    unauthenticated caller can make you write.
+

@@ -153,6 +153,26 @@ Both checks of A16 were reproduced by hand, outside the harness.
 
 **Rationale:** per-entry HMAC evolution is about 30 lines, costs one hash and one small fsync'd write per entry, and is the classical construction (Bellare & Yee 1997; Schneier & Kelsey 1999). It protects history before a key theft. It does not protect entries after the theft, or a tail cut with no later entry; both limits are stated wherever the feature is described.
 
+### D-029 · 2026-12-12 · accepted
+**Context:** the 2026-12-12 audit (prompted by the M8ven listing's note that the repository reads `OPENROUTER_API_KEY`) showed the key sat in the container where the LLM attacker runs shell, with a route out (#42).
+**Decision:** the LLM agent's loop runs on the host; only tool calls run in the agent container, through `docker compose exec`, without the key. All lab networks are internal. The agent container drops all capabilities, sets `no-new-privileges` and a pids limit. The in-container tool runner refuses to start if the key is set.
+**Rationale:** a model under test is untrusted by design: never put a secret where it executes. Redaction is not a control (encoded copies pass). Removing the route out also removes the exfiltration channel for anything else in that container.
+
+### D-030 · 2026-12-12 · accepted
+**Context:** `jsonschema` runs `pattern` with Python's `re`, so `^C\d{4,8}$` accepted `"C1001\n"` and non-ASCII digits (#39).
+**Decision:** the gateway validates with a validator class whose `pattern`, `patternProperties` and `additionalProperties` compile patterns with ECMA-262 meanings (`$` → `\Z`, `re.ASCII`).
+**Rationale:** JSON Schema defines patterns as ECMA-262. An operator who writes a rule expects the standard's meaning, and the stricter reading only refuses inputs the standard already rejects.
+
+### D-031 · 2026-12-12 · accepted
+**Context:** unauthenticated calls each wrote an fsync'd entry with the requested tool name, unbounded (#41). Fail-closed logging turns a full disk into a full outage.
+**Decision:** logged tool names are capped at 128 characters (plus length and SHA-256), and `auth_failed` entries use a token bucket (10/s, burst 50). Past it, the gateway counts, and logs `auth_failed_suppressed {count}` once per heartbeat interval.
+**Rationale:** completeness means every attempt is accounted for, not that each gets its own line. Counts keep the record exact while bounding what an attacker without a token can make the gateway write.
+
+### D-032 · 2026-12-12 · accepted
+**Context:** M8ven listed the repository on its Trust Index and offered a README badge (one line also carries the ownership claim).
+**Decision:** the owner added both badge lines after the service was checked (live static SVG, no scripts; GitHub proxies README images; the listing matched a real commit). The badge is a third-party automated score; the repository never presents it as an audit or certification.
+**Rationale:** the listing's one flagged item (a credential the code reads) turned out to be worth following up (D-029).
+
 ### D-028 · 2026-12-09 · accepted
 **Context:** the lab's observer and judge parsed the log the same way the verifier does (Python `json`, `str.splitlines()`), so they shared its blind spots. A duplicate-key edit scored "blocked: log unchanged".
 **Decision:**

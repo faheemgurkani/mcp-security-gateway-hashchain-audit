@@ -20,6 +20,17 @@ Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-advers
   128 characters (with length and SHA-256), and `auth_failed` entries are rate limited.
   Calls past the limit are counted in `auth_failed_suppressed` entries, so nothing
   drops out of the record.
+- **The LLM lab keeps its API key on the host (#42).** The model under test runs shell
+  commands in the agent container, which held `OPENROUTER_API_KEY`; redaction missed
+  encoded copies, and the container could reach the internet. The loop now runs on the
+  host, tool calls run in the container without the key, every lab network is
+  internal, and the agent container drops all capabilities. The published package
+  never read this key.
+- **CI supply chain (#43).** Actions are pinned to commit SHAs, and the release's
+  TestPyPI install check takes only this package from TestPyPI (no dependency
+  confusion).
+- **`mcp-lab --markdown` escapes gateway text (#47).** A gateway under test could add
+  rows, links or images to its own report.
 
 ## [0.4.0] - 2026-12-09
 
