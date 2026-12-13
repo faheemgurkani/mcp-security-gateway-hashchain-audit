@@ -188,6 +188,19 @@ Both checks of A16 were reproduced by hand, outside the harness.
 **Decision:** a separate `Lab` workflow runs them weekly, on demand, and on PRs touching the lab, the gateway, the demo tools or the workflow. It fails on any result other than blocked or detected.
 **Rationale:** these attacks need real network zones, which the `mcp-lab` job doesn't have. Running them only on relevant PRs keeps the usual CI fast.
 
+### D-036 · 2026-12-13 · accepted
+**Context:** `serve` used its HMAC key whatever the file's mode (#59, audit check X14). The lab bind-mounts its keys as 0644, because the container's gateway UID differs from the host user's.
+**Decision:** `mcp_lab.gateway.secretfile.read_checked` opens each trust file and checks the open descriptor (`fstat`), like sshd's StrictModes:
+- not a regular file: refused;
+- writable by group or others: always refused (key, upstream token, sessions file; `verify`'s key too);
+- a secret readable by group or others: refused unless `--allow-shared-key`, which the lab's compose files pass.
+
+The sessions file is re-checked on each reload and fails closed. Symlinks are followed and their target is checked, against the issue's `O_NOFOLLOW` proposal.
+**Rationale:**
+- **Write versus read:** a writable trust file lets another user swap in their own key or token, and no deployment needs that. A readable key is sometimes the only way to hand it to another UID, so that case gets an explicit, visible opt-out.
+- **Symlinks:** Kubernetes mounts Secrets through symlinks, so `O_NOFOLLOW` would break a common deployment. Anyone able to swap the link could replace the file anyway.
+- **Scope:** mode bits are skipped on Windows, and ownership is not checked, because bind mounts change it.
+
 ### D-028 · 2026-12-09 · accepted
 **Context:** the lab's observer and judge parsed the log the same way the verifier does (Python `json`, `str.splitlines()`), so they shared its blind spots. A duplicate-key edit scored "blocked: log unchanged".
 **Decision:**

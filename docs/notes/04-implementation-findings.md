@@ -170,6 +170,13 @@ A running log of what was learned while building and testing: surprises, SDK qui
     `\d` are looser than ECMA-262's.
   - **Fail-closed turns resource exhaustion into an outage.** Bound what an
     unauthenticated caller can make you write.
+- 2026-12-13 [audit, #59] **Key file modes enforced (D-036).** `serve` refuses a key or upstream token
+  others can read (unless `--allow-shared-key`) and any trust file others can write; `verify` refuses a
+  writable key; a sessions file made writable while running denies every token. The tests failed first on
+  the old code, where `serve` accepted a 0644 key and started. Our own launchers (`mcp_lab.reference`, the
+  e2e fixture, `lab/bench`) wrote keys with the umask (0644) and now `chmod` explicitly. The lab passes
+  `--allow-shared-key` (bind mounts), and the colocated-fs key state went from 0666 to 0644. Also on
+  2026-12-13: 0.4.1 is on PyPI, and `scan` is a required check on `main` (owner-approved).
 - 2026-12-12 [audit follow-ups, 0.4.1] **#49, #50, #51 closed; 0.4.1 released.** Expiring and revocable
   tokens (D-033), a secret/Unicode scan in CI (D-034), and the Docker lab's bypass scenarios in CI (D-035;
   first run: A4, A6, A8 blocked). Lessons:

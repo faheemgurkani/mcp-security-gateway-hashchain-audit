@@ -15,6 +15,7 @@ from mcp_lab.gateway.audit.keys import KeyState, KeyStore
 from mcp_lab.gateway.identity import SessionRegistry, hash_token
 from mcp_lab.gateway.identity.session import new_token
 from mcp_lab.gateway.policy import Policy
+from mcp_lab.gateway.secretfile import InsecureFile, read_checked
 from mcp_lab.gateway.validation import load_rules_file
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -23,13 +24,18 @@ DEFAULT_POLICY = Path(__file__).parent / "policy" / "policy.yaml"
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
-def read_key(path: Path) -> bytes:
-    return bytes.fromhex(path.read_text().strip())
+def read_key(path: Path, allow_shared: bool = True) -> bytes:
+    """A hex key, from a file no other user can write (#59)."""
+    return bytes.fromhex(read_checked(path, secret=True, allow_shared=allow_shared).strip())
 
 
-def gateway_key(path: Path) -> bytes | KeyStore:
-    """A hex key (log format v1) or a forward-secure key-state file (v2)."""
-    return KeyStore(path) if KeyStore.is_state_file(path) else read_key(path)
+def gateway_key(path: Path, allow_shared: bool = False) -> bytes | KeyStore:
+    """A hex key (log format v1) or a forward-secure key-state file (v2).
+
+    Refused if other users can write it, or read it without ``allow_shared`` (#59).
+    """
+    text = read_checked(path, secret=True, allow_shared=allow_shared)
+    return KeyStore(path) if text.lstrip().startswith("{") else bytes.fromhex(text.strip())
 
 
 def _write_new(path: Path, text: str) -> None:
@@ -165,20 +171,36 @@ def serve(
     upstream_schemas: bool = typer.Option(
         True, help="Validate tools without an --arg-rules entry against their own pinned schema."
     ),
+    allow_shared_key: bool = typer.Option(
+        False,
+        help="Accept a key or upstream-token file that group or others can read, when another "
+        "UID must read it (a container bind mount). Writable files are always refused.",
+    ),
 ):
     """Run the reference gateway (Streamable HTTP at /mcp)."""
     import uvicorn
 
     from mcp_lab.gateway.proxy import GatewayConfig, build_app
 
+    try:
+        key = gateway_key(key_file, allow_shared_key)
+        token = (
+            read_checked(upstream_token_file, secret=True, allow_shared=allow_shared_key).strip()
+            if upstream_token_file
+            else None
+        )
+        registry = SessionRegistry.from_yaml(sessions)
+    except InsecureFile as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2) from None
     cfg = GatewayConfig(
         upstream_command=upstream,
         policy=Policy.from_yaml(policy),
-        sessions=SessionRegistry.from_yaml(sessions),
-        chain=AuditChain(log, gateway_key(key_file), FileAnchor(anchor) if anchor else None),
+        sessions=registry,
+        chain=AuditChain(log, key, FileAnchor(anchor) if anchor else None),
         heartbeat_s=heartbeat,
         upstream_env=dict(kv.split("=", 1) for kv in upstream_env) or None,
-        upstream_token=upstream_token_file.read_text().strip() if upstream_token_file else None,
+        upstream_token=token,
         allowed_hosts=allowed_host or None,
         arg_rules=load_rules_file(arg_rules) if arg_rules else None,
         upstream_schemas=upstream_schemas,
@@ -205,7 +227,12 @@ def verify(
 ):
     """Verify a log; exit code 1 on any issue."""
     head = FileAnchor(anchor).read() if anchor else None
-    report = verify_log(log, read_key(key_file), head, max_gap_ms)
+    try:  # a key others can replace would let them forge a log that verifies (#59)
+        key = read_key(key_file)
+    except InsecureFile as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2) from None
+    report = verify_log(log, key, head, max_gap_ms)
     if as_json:
         typer.echo(
             json.dumps(

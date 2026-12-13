@@ -15,6 +15,9 @@ Tokens can expire and be revoked without a restart (#49):
 - a registry loaded from a file re-reads it when the file changes (checked on every
   lookup with one ``stat``), so deleting an entry revokes that token at once. If the
   changed file can't be parsed, no token resolves until it is fixed (fail closed).
+
+A sessions file that group or others can write is refused, at start and on reload:
+anyone who can write it can add their own token (#59).
 """
 
 import hashlib
@@ -28,6 +31,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
+
+from mcp_lab.gateway.secretfile import read_checked
 
 IMPERSONATION_FIELDS = frozenset(
     {
@@ -96,7 +101,7 @@ class SessionRegistry:
     @classmethod
     def from_yaml(cls, path: str | Path) -> "SessionRegistry":
         p = Path(path)
-        return cls(_entries(yaml.safe_load(p.read_text())), path=p)
+        return cls(_entries(yaml.safe_load(read_checked(p, secret=False))), path=p)
 
     def _file_stamp(self) -> tuple[int, int] | None:
         if self._path is None:
@@ -115,7 +120,7 @@ class SessionRegistry:
             return
         self._stamp = stamp
         try:
-            self._by_hash = _entries(yaml.safe_load(self._path.read_text()))
+            self._by_hash = _entries(yaml.safe_load(read_checked(self._path, secret=False)))
         except Exception as e:  # noqa: BLE001 - any bad file: fail closed
             self._by_hash = {}
             print(f"sessions file {self._path} unreadable, denying all: {e}", file=sys.stderr)

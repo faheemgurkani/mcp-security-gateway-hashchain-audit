@@ -11,6 +11,7 @@ mcp-lab-gateway serve \
   --arg-rules=/app/src/mcp_lab/demo/arg-rules.yaml \
   --sessions="$S/sessions.yaml" \
   --key-file="$KEY" \
+  --allow-shared-key \
   --log="$HOME/.gateway/audit.jsonl" \
   --anchor="$HOME/.gateway/head.json" \
   --host=127.0.0.1 --port=8000 \

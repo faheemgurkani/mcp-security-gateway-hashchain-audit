@@ -73,14 +73,16 @@ The technical report is `2026-12-12-adversarial-audit.md`. This page explains ea
 - **Now:** GitHub runs those three attacks every week, and on every change that could affect them. The first
   run blocked all three.
 
-## The safe with the combination on a sticky note (#59, still open) 🟠
+## The safe with the combination on a sticky note (#59) 🟢
 
 - **Picture:** the safe works, but if someone copies its combination onto a note anyone can read, the safe
   doesn't complain.
 - **In plain words:** the gateway's own signing key is created readable only by its owner, but the gateway
   uses it even when the file has been made readable by everyone.
-- **Next:** the gateway will refuse a key file others can read or change. Low risk: it needs a setup mistake
-  and someone else on the same machine.
+- **Now:** the gateway refuses to start with a key file others can read or change, and says which `chmod`
+  fixes it. When a key must be shared on purpose, as in the lab's containers, the operator has to say so
+  (`--allow-shared-key`). A file others can change is never accepted. The risk was low: it needed a setup
+  mistake and someone else on the same machine.
 
 ## Summary
 
@@ -95,7 +97,7 @@ The technical report is `2026-12-12-adversarial-audit.md`. This page explains ea
 | #49 | Tokens that never expire | badge that works forever | revoking meant a restart | 🟠 restart needed | 🟢 expiry and live revoke |
 | #50 | No automatic secret check | no smoke alarm | a base64-encoded key in a transcript | 🟠 manual only | 🟢 every change and all history |
 | #51 | Bypass test only at home | fire drill at home | A4, A6, A8 only on a workstation | 🟠 not in CI | 🟢 weekly and on changes; all blocked |
-| #59 | Key file readable by others | combination on a sticky note | a 0644 key is accepted | 🟠 not checked | 🟠 open (low) |
+| #59 | Key file readable by others | combination on a sticky note | a 0644 key is accepted | 🟠 not checked | 🟢 refused, with the fix named |
 | 12 others | admin calls, impersonation, token guessing, rug pulls, secrets in Git, … | | | 🟢 already blocked, with tests | 🟢 unchanged |
 
 ## Why the fixes sit where they do

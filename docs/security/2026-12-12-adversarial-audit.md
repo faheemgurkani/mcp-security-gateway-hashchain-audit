@@ -52,7 +52,7 @@ Following that one credential led to the most serious finding (#42).
 | #49 | Session tokens never expired; revoking one needed a restart | low | PR #53 | fixed |
 | #50 | No CI scan for committed secrets (raw or encoded) or invisible Unicode | low | PR #54 | fixed |
 | #51 | Bypass scenarios A4, A6 and A8 proven only on a workstation, not in CI | high if it regressed | PR #55 | fixed |
-| #59 | The gateway loads its HMAC key whatever the file's permissions (check X14) | low | – | **open** |
+| #59 | The gateway loads its HMAC key whatever the file's permissions (check X14) | low | PR_NUM | fixed (2026-12-13) |
 
 **Also found while fixing:**
 - a release-check flaw (uv's cached index page, PR #57);
@@ -144,7 +144,7 @@ sibling project `mcp-containment-proxy-ephemeral-credentials`. Every one was app
 | X11 | Third-party scanner listing: verify the vendor, follow each flagged credential | done | `2026-12-12-source-record.md`; led to #42 |
 | X12 | Upstream error channel skipping redaction | secure, reasoned (0.7) | `gateway.py` returns only `upstream error: <ExceptionType>`, never the message; no secret-bearing test yet |
 | X13 | Child environment flipping to `{**os.environ}` | secure, reasoned (0.7) | the MCP SDK always uses `get_default_environment() \| env`; the gateway passes only `--upstream-env` pairs |
-| X14 | The system's own keys: file mode and token length not checked | **open (#59)** | `read_key()` and `KeyStore.load()` accept a 0644 key; the e2e fixture's 0644 key starts the gateway |
+| X14 | The system's own keys: file mode and token length not checked | fixed (#59) for file modes; token length partly | `test_key_file_mode.py` (failed first: the old `serve` started with a 0644 key). Session tokens are always gateway-generated (`token_urlsafe(32)`); the upstream token's length is still not checked |
 | X15 | Paid API key read from another project's `.env` | secure | `run_llm.py` reads only this repository's git-ignored `.env` |
 | X16 | Proof that only runs on a workstation | fixed (#51) | `Lab` workflow |
 | X17 | A test that cannot fail | done | every new test was run against the unfixed code and failed |
@@ -254,18 +254,33 @@ The `Lab` workflow builds the lab image and runs A4, A6 and A8 against the refer
 weekly, on demand, and on PRs that touch the lab, the gateway or the demo tools, and fails on any undetected
 result. First run: all three blocked.
 
-### #59: the gateway's own key file mode is not checked (open)
+### #59: the gateway's own key file mode is not checked (fixed 2026-12-13, PR_NUM, D-036)
 
 Check X14, carried over from the sibling containment proxy's audit. `keygen` writes 0600, but `read_key()`
 and `KeyStore.load()` accept any mode, so a key copied, restored or mounted as 0644 is used as is. A local
 reader of a v1 key can rewrite the whole log; of a v2 key state, they can forge entries from then on.
 
-Proposed fix:
-- open with `O_NOFOLLOW` and `fstat` the descriptor;
-- always refuse group or other write;
-- refuse group or other read unless `--allow-shared-key` is given, for bind mounts.
-
 Severity is low, because it needs an operator mistake and a local reader.
+
+**Fix** (`gateway/secretfile.py`): each trust file is opened, then judged by `fstat` on the open descriptor.
+- Anything that isn't a regular file is refused.
+- Write access for group or others is always refused: on the key, the upstream token, the sessions file
+  (at start and on every reload, failing closed), and `verify`'s key.
+- Read access for group or others on a secret is refused unless `--allow-shared-key` is given. The lab
+  passes that flag for its bind mounts.
+
+Unlike the proposal, symlinks are followed and their target is checked, because Kubernetes mounts Secrets
+through symlinks.
+
+**Proof:** `tests/unit/test_key_file_mode.py` has 14 tests, and each one failed on the old code, run one
+at a time:
+- the old `serve` started with a 0644 key;
+- the old reader blocked forever on a FIFO in place of the key (a denial of service of its own).
+
+**Also changed:** three of our own launchers wrote keys with the umask (0644) and would have been refused.
+They now set modes explicitly.
+
+The scores above were computed with #59 open and have not been recomputed.
 
 ## Found while fixing
 
@@ -322,7 +337,6 @@ before the audit (504e7bb, v0.4.0) and against the fixed `main`:
 
 ## Open, by choice
 
-- **#59** (low), above.
 - **Regular expressions from a tool's own schema** run against agent input, so a malicious tool server could
   ship a catastrophic pattern. That needs a compromised tool zone, outside the threat model. Operators who
   distrust a tool server should give it an `--arg-rules` entry.
