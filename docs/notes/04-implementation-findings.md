@@ -179,6 +179,8 @@ A running log of what was learned while building and testing: surprises, SDK qui
   gateway's own `--key-file` from `/proc/*/cmdline`, the strongest-attacker principle (D-011). The witness
   keeps every checkpoint, and the verifier checks the log against all of them: an attacker holding the
   signing key can get a larger, forged checkpoint accepted, but the older ones still pin the prefix.
+  Released as 0.4.3 (PR #68, run 49095168912); a clean `--no-cache --refresh` install from PyPI was
+  checked: a cut log passes without checkpoints and gives `checkpoint_truncated` with them.
   Lab: `colocated-witness` A1 and A3 detected in two runs (`colocated`: undetected). The full run stopped
   after A2 when Docker Desktop failed: the host's data volume was 99% full (Docker.raw grows with each
   image rebuild). Before long lab runs, check `df -h` and prune old lab images.
