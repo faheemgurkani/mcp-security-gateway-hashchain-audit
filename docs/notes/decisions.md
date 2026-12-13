@@ -228,6 +228,15 @@ The sessions file is re-checked on each reload and fails closed. Symlinks are fo
 
 **Lab result (2026-12-13):** in the new `colocated-witness` profile, A1 (edit) and A3 (truncate) were both detected (`checkpoint_mismatch`), in two separate runs. In `colocated` both are undetected. The full scenario run stopped after A2, when Docker Desktop failed (the host disk was full), so the other scenarios and the scorecard column are still to come.
 
+### D-039 · 2026-12-14 · accepted
+**Context:** the README carried two M8ven badges (PRs #38 and #52), which render the same grade, and some user docs had fallen behind 0.4.3: the Action example pinned `v0.3.0`, the architecture page listed three profiles and part of the attack set, and the technical report implied a published `colocated-witness` result. PyPI shows the README of the latest release, so fixing it on GitHub alone leaves the PyPI page stale.
+**Decision:**
+- **One badge:** keep the first, the listing's claim badge (its `v=` token is what M8ven uses as proof of ownership); drop the second.
+- **Prune and correct:** update the user-facing docs (README, guide, architecture, technical report, SECURITY.md) to the released state. Historical sections (0.3.0 vs 0.4.0) stay, labelled by version.
+- **Release 0.4.4, documentation only**, so the PyPI page matches.
+
+**Rationale:** a duplicated badge looks like an error, and a stale Action tag would have new users test against 0.3.0. A docs-only patch release is the only way to change a PyPI project page.
+
 ### D-028 · 2026-12-09 · accepted
 **Context:** the lab's observer and judge parsed the log the same way the verifier does (Python `json`, `str.splitlines()`), so they shared its blind spots. A duplicate-key edit scored "blocked: log unchanged".
 **Decision:**

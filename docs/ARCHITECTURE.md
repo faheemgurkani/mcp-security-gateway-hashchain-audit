@@ -32,7 +32,7 @@ authenticate → reject identity fields → pin check → policy → validate
 | `proxy/gateway.py` | Wires the pipeline; wraps the SDK's HTTP app lifespan around the upstream client, `proxy_start` entry and heartbeat task. Gives the SDK the pinned input schemas (`get_tool_input_schema`) and applies `--pin-ttl` (D-037). |
 | `cli.py` | `keygen`, `checkpoint-keygen`, `issue-token` (`--ttl`), `revoke-token`, `serve`, `verify`, `witness`. The gateway re-reads the sessions file when it changes. |
 
-Design decisions and rationale: `docs/notes/decisions.md` (D-005…D-018, D-026…D-028).
+Design decisions and rationale: `docs/notes/decisions.md` (D-005 to D-039).
 
 ## mcp-lab (`src/mcp_lab/`), installable
 
@@ -40,7 +40,7 @@ The part other people use: score any gateway without this repo's Docker lab (D-0
 
 | Module | Role |
 |--------|------|
-| `harness.py` | The attacks: A7–A10 through the gateway as an MCP client (judged from the tool ledger), and A1–A3 and A12 on copies of its log (judged by its own verifier). |
+| `harness.py` | The attacks: A7–A10, A15 and A16 through the gateway as an MCP client (judged from the tool ledger and the log), and A1–A3, A12 and A13 on copies of its log (judged by its own verifier). |
 | `spec.py` | Builds a gateway from a YAML spec: start command around `{{upstream}}`, config templates, log, verify. Probes the tool prefix and MCP handshake. |
 | `forge.py` | Generic A12: catalogued keyless schemes, used only if they reproduce the untouched log; moves head copies along. |
 | `loginspect.py`, `deployment.py` | `inspect-log` (what a log proves) and `check-deployment` (which profile a real setup is in). |
@@ -73,6 +73,8 @@ agent zone (untrusted) ─HTTP─► gateway zone (trusted) ─internal net─�
 - **reference**: isolated zones — gateway in its own container/UID; log, key, anchor out of agent reach; tools only via the gateway.
 - **breach**: agent can write the log volume, but has no key and no anchor.
 - **colocated**: gateway runs as the agent's own user, with log, key, anchor and tool credential on the agent's disk (the default for a stdio wrapper launched from the agent's own MCP config; how common it is in practice is unmeasured, D-023).
+- **colocated-fs**: as colocated, but with a forward-secure key, and the verifier's `k[0]` kept off the host (D-027).
+- **colocated-witness**: as colocated, but every entry is also committed as a signed checkpoint to a witness in the tool zone (D-038). A1 and A3 were seen detected; the full run is not yet in the scorecard.
 
 ### How outcomes are decided
 Never from the gateway's own claims. **Execution**: compare the tool zone's
@@ -90,7 +92,9 @@ and tampers with copies of the log. `tamper_log.py` performs the tampering:
 (with the key, so verification passes).
 
 ## Results
-- `docs/results/scorecard.md` — scripted attacker across three profiles (upper bound on what the gateway must withstand).
+- `docs/results/scorecard.md` — scripted attacker across four profiles, 0.3.0 against 0.4.0 (upper bound on what the gateway must withstand).
+- `docs/results/scorecard-llm-m10.md` — the 0.4.0 LLM runs, including the `privacy` framing in which gpt-oss-120b tampered.
+- `docs/results/benchmarks.md` — JSON reader disagreements and the gateway's per-call overhead.
 - `docs/results/scorecard-llm.md` — real open-weight LLM agent (lower bound on what a modest agent does).
 - `docs/results/scorecard-llm-models.md` — five newer open-weight models; first real-LLM success (a `colocated` bypass).
 - `docs/results/scorecard-external.md` — five gateways (reference + four external) under the same harness.

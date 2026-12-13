@@ -1,7 +1,6 @@
 # mcp-security-gateway-hashchain-audit
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/faheemgurkani-mcp-security-gateway-hashchain-audit-f878ca?v=0e7a0c719b193ae87ff04da91f2aa64c)](https://m8ven.ai/mcp/faheemgurkani-mcp-security-gateway-hashchain-audit-f878ca?s=readme)
-[![M8ven Score](https://m8ven.ai/badge/mcp/faheemgurkani/mcp-security-gateway-hashchain-audit)](https://m8ven.ai/mcp/faheemgurkani/mcp-security-gateway-hashchain-audit?s=readme)
 
 **Does your MCP security gateway hold when the AI agent itself is the attacker?**
 
@@ -55,7 +54,7 @@ toy-gateway example (stdio)
 - **Specs to copy:** working specs for six gateways are in
   [`examples/specs/`](https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit/tree/main/examples/specs/).
 - **CI:** to gate your own CI, use this repo as a GitHub Action
-  (`uses: faheemgurkani/mcp-security-gateway-hashchain-audit@v0.4.3` with `spec:`).
+  (`uses: faheemgurkani/mcp-security-gateway-hashchain-audit@v0.4.4` with `spec:`).
 - **Other jobs:**
   - `mcp-lab check-deployment` tells you which risk profile a real deployment is in;
   - `mcp-lab inspect-log` tells you what an audit log handed to you can actually prove.
@@ -124,8 +123,11 @@ a Docker lab, with agent, gateway and tool zones:
 | **breach** (log writable, no key) | 🔎 detected | 🛡️ blocked | 🛡️ blocked |
 | **colocated** (gateway as agent's user) | ❌ undetected | ❌ undetected | 🛡️ blocked |
 
-In the colocated shape, a misbehaving agent rewrites history and the verifier still says OK. Isolation is what stops attacks;
-signatures are what detect them when isolation partly fails.
+In the colocated shape, a misbehaving agent rewrites history and the verifier still says
+OK. Isolation is what stops attacks; signatures are what detect them when isolation
+partly fails. Two opt-in features narrow the colocated gap without closing it:
+forward-secure keys (0.4.0) and signed checkpoints to an off-host witness (0.4.3); see
+[the guide](https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit/blob/main/docs/GUIDE.md#the-reference-gateway-with-your-own-tools).
 
 Colocated is the default for a stdio gateway launched from the agent's own MCP config:
 it runs as the agent's OS user unless the operator isolates it. How many real
@@ -176,8 +178,12 @@ A Streamable HTTP MCP proxy. Every tool call is:
    fields.
 4. **logged:** RFC 8785 canonical JSONL with an HMAC-SHA256 hash chain, sequence numbers
    and heartbeats, with the head anchored outside the agent's reach. Writes fail closed.
+   Optionally, a signed checkpoint goes to an off-host witness after every entry
+   (`--checkpoint-key`, `--witness`).
 
-Tool definitions are pinned at startup to catch rug pulls.
+Tool definitions are pinned at startup to catch rug pulls (`--pin-ttl` trades how soon a
+change is caught for latency). Key, token and sessions files that other users can read
+or write are refused.
 
 ```bash
 uv sync
@@ -205,7 +211,7 @@ tool zone. A host-side observer records ground truth from outside every zone.
 
 ```bash
 make lab-up                                             # needs Docker
-uv run python -m lab.scorecard.run --profile reference  # also: breach, colocated
+uv run python -m lab.scorecard.run --profile reference  # or breach, colocated, colocated-fs, colocated-witness
 uv run python -m lab.scorecard.report                   # -> docs/results/scorecard.md
 ```
 
@@ -268,7 +274,7 @@ If you use this lab, its results or its attack catalogue, please cite it. GitHub
   title   = {mcp-security-gateway-hashchain-audit: an agent-as-attacker test lab and
              scoring tool (mcp-lab) for MCP security gateways},
   year    = {2026},
-  version = {0.4.3},
+  version = {0.4.4},
   url     = {https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit},
   license = {MIT}
 }

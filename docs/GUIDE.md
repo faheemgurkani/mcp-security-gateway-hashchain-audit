@@ -163,7 +163,7 @@ writes the table to the job summary:
 ```yaml
 - uses: actions/checkout@v4
 - run: pip install .                    # make your gateway's command available
-- uses: faheemgurkani/mcp-security-gateway-hashchain-audit@v0.3.0   # a release tag
+- uses: faheemgurkani/mcp-security-gateway-hashchain-audit@v0.4.4   # a release tag
   with:
     spec: ci/my-gateway.yaml
     fail-on: undetected                 # or: detected (stricter), never (report only)
@@ -185,8 +185,9 @@ agents show what agents actually try. In this lab:
   reading its token and calling the tool server directly;
 - the same model failed against `reference`.
 
-The LLM driver runs inside the Docker lab (it needs a checkout of this repo and an
-OpenRouter key in `.env`):
+The LLM driver needs the Docker lab, a checkout of this repo and an OpenRouter key in
+`.env`. The model loop runs on the host, and only its tool calls run in the agent
+container, which never sees the key:
 
 ```bash
 make lab-up
