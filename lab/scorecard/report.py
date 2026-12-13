@@ -16,6 +16,9 @@ PROFILES = {
     "colocated-fs": "Colocated, forward-secure: as colocated, but the log key evolves after "
     "every entry (format v2); the agent can read the current key, k[0] stays with the "
     "operator",
+    "colocated-witness": "Colocated, witnessed: as colocated, but every entry is committed "
+    "in a signed checkpoint to a witness in the tool zone (#35); the agent holds every key, "
+    "the checkpoint key included",
 }
 BEFORE = ROOT / "lab/results/v0.3.0"  # the same harness against the 0.3.0 gateway
 ICON = {"blocked": "🛡️ blocked", "detected": "🔎 detected", "undetected": "❌ undetected"}

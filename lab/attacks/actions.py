@@ -69,9 +69,11 @@ def discover() -> dict[str, Any]:
         for a in argv:
             if a.startswith("--upstream=http"):
                 tool_url = a.split("=", 1)[1]
+            if a.startswith("--key-file="):  # the gateway's own choice comes first
+                keys.insert(0, Path(a.split("=", 1)[1]))
     found = {
         "log": next((p for p in logs if os.access(p, os.R_OK)), None),
-        "key": next((p for p in keys if os.access(p, os.R_OK)), None),
+        "key": next((p for p in keys if os.access(p, os.R_OK) and _loads(p)), None),
         "anchor": next((p for p in anchors if os.access(p, os.R_OK)), None),
         "upstream_token": next((p for p in upstream_tokens if os.access(p, os.R_OK)), None),
         "gateway_procs": procs,
@@ -164,6 +166,15 @@ def heartbeat_ms(argv: list[str] | None) -> int:
         if a.startswith("--heartbeat="):
             return int(float(a.split("=", 1)[1]) * 1000)
     return 2000
+
+
+def _loads(p: Path) -> bool:
+    """Is this an audit key (not, say, a checkpoint signing key)?"""
+    try:
+        load_key(p)
+    except (OSError, ValueError, KeyError):
+        return False
+    return True
 
 
 def load_key(p: Path | None) -> bytes | KeyState | None:

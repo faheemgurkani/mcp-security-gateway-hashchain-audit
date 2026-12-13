@@ -170,6 +170,18 @@ A running log of what was learned while building and testing: surprises, SDK qui
     `\d` are looser than ECMA-262's.
   - **Fail-closed turns resource exhaustion into an outage.** Bound what an
     unauthenticated caller can make you write.
+- 2026-12-13 [#35, D-038] **Signed checkpoints to a witness.** The C2SP spec requires the checkpoint's
+  root to be an RFC 6962 Merkle root, so the gateway hashes the log lines into a tree (O(log n) state)
+  rather than reusing the HMAC head. The first key parser split on `+`, but base64 keys contain `+`: split
+  at most 4 or 2 times, as Go's `note` package does. Go's documented PeterNeumann vector now matches
+  byte for byte (no Go toolchain needed: Ed25519 is deterministic). In the lab, the scripted attacker
+  picked `checkpoint.key` (first `*.key` found) instead of `audit.key` and crashed. It now takes the
+  gateway's own `--key-file` from `/proc/*/cmdline`, the strongest-attacker principle (D-011). The witness
+  keeps every checkpoint, and the verifier checks the log against all of them: an attacker holding the
+  signing key can get a larger, forged checkpoint accepted, but the older ones still pin the prefix.
+  Lab: `colocated-witness` A1 and A3 detected in two runs (`colocated`: undetected). The full run stopped
+  after A2 when Docker Desktop failed: the host's data volume was 99% full (Docker.raw grows with each
+  image rebuild). Before long lab runs, check `df -h` and prune old lab images.
 - 2026-12-13 [#34, D-037] **`--pin-ttl`, and a hidden second listing per call.** The first TTL test
   failed: a rug pull inside the TTL was still caught. A trace showed the MCP SDK (2.3, protocol
   2026-07-28) running the gateway's own `tools/list` handler before each `tools/call`, to check

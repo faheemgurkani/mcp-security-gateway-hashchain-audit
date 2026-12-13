@@ -93,8 +93,8 @@ Keep `--cap-usd` and `--floor-usd` set. Hand-check any observation you add to
 
 Upgrade paths that are noted but not built yet:
 
-- an off-host head anchor (C2SP tlog-checkpoint, a witness, or a transparency log);
-- signed checkpoints;
+- cosigned checkpoints and consistency proofs (a full C2SP `tlog-witness`); signed
+  checkpoints to a simple witness exist since 0.4.3 (#35);
 - per-argument policy constraints;
 - an OAuth-based identity front end.
 

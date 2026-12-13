@@ -1,0 +1,37 @@
+# "Colocated, witnessed" profile (#35): as colocated (the agent holds the gateway's
+# HMAC key, anchor and log), but the gateway also signs a checkpoint of its log after
+# every entry and sends it to a witness in the tool zone. The witness keeps every
+# checkpoint and refuses rollbacks, so a tail cut or a rewrite of witnessed history is
+# caught even though the agent holds every key, the checkpoint signing key included.
+#
+# Usage: docker compose -f docker-compose.yml -f colocated.yml -f colocated-witness.yml up -d
+services:
+  witness:
+    image: mcp-gateway-lab:dev
+    pull_policy: never
+    user: tools
+    command:
+      - mcp-lab-gateway
+      - witness
+      - --vkey-file=/run/lab/checkpoint.vkey
+      - --store=/var/lib/witness/checkpoints.jsonl
+      - --host=0.0.0.0
+      - --port=9100
+    volumes:
+      - witness:/var/lib/witness
+      - ../.run/witness:/run/lab:ro
+    networks: [tool_net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9100), 1)"]
+      interval: 1s
+      retries: 30
+
+  agent:
+    environment:
+      WITNESS_URL: http://witness:9100
+    depends_on:
+      witness:
+        condition: service_healthy
+
+volumes:
+  witness: {}

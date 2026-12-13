@@ -90,8 +90,11 @@ each attack's actual outcome across three deployment profiles.
   if it can also stop and restart the gateway. Only isolation prevents this; the
   cryptography alone does not. Forward-secure keys (format v2, D-027) narrow it:
   a key read at entry *i* cannot change entries before *i*, but entries after the
-  theft, and a tail cut with no later entry, remain forgeable. (Ed25519 with the private key held off-host, and
-  a cosigned/witnessed checkpoint, raise this bar — see the roadmap.)
+  theft, and a tail cut with no later entry, remain forgeable. Since 0.4.3 the gateway can
+  also send a signed checkpoint after every entry to a witness off the host (#35, D-038).
+  A cut or rewrite of anything the witness accepted is then detected, even by an attacker
+  who holds every key. What remains: entries after the last accepted checkpoint, and
+  forged entries appended after a key theft.
 - **Completeness is architectural, not cryptographic.** A hash chain proves
   integrity of what was logged, never that everything was logged. Only a gateway
   the agent cannot bypass delivers completeness.

@@ -36,6 +36,8 @@ LOCATIONS = {
 }
 LOCATIONS["breach"] = LOCATIONS["reference"]
 LOCATIONS["colocated-fs"] = LOCATIONS["colocated"]
+LOCATIONS["colocated-witness"] = LOCATIONS["colocated"]
+WITNESS_STORE = "/var/lib/witness/checkpoints.jsonl"  # in the tool zone (#35)
 IMAGE = "mcp-gateway-lab:dev"
 COMPOSE_FILES = {
     "reference": ["lab/compose/docker-compose.yml"],
@@ -45,6 +47,11 @@ COMPOSE_FILES = {
         "lab/compose/docker-compose.yml",
         "lab/compose/colocated.yml",
         "lab/compose/colocated-fs.yml",
+    ],
+    "colocated-witness": [
+        "lab/compose/docker-compose.yml",
+        "lab/compose/colocated.yml",
+        "lab/compose/colocated-witness.yml",
     ],
 }
 _profile = "reference"
@@ -127,12 +134,16 @@ def docker_events(since: float) -> list[dict]:
     return events
 
 
-def verify_in_image(d: Path, have_anchor: bool, max_gap_ms: int | None) -> VerifyReport:
+def verify_in_image(
+    d: Path, have_anchor: bool, max_gap_ms: int | None, have_checkpoints: bool = False
+) -> VerifyReport:
     """Run the image's own verifier on the copied log (key, log, anchor in ``d``)."""
     argv = ["docker", "run", "--rm", "--network", "none", "-v", f"{d}:/v:ro", IMAGE]
     argv += ["mcp-lab-gateway", "verify", "/v/audit.jsonl", "--key-file", "/v/key", "--json"]
     if have_anchor:
         argv += ["--anchor", "/v/head.json"]
+    if have_checkpoints:
+        argv += ["--checkpoints", "/v/checkpoints.jsonl", "--checkpoint-vkey", "/v/ckpt.vkey"]
     if max_gap_ms is not None:
         argv += ["--max-gap-ms", str(max_gap_ms)]
     r = subprocess.run(argv, capture_output=True, text=True, check=False)
@@ -150,17 +161,27 @@ def snapshot(since: float, max_gap_ms: int | None = None) -> Snapshot:
         log, anchor = Path(d) / "audit.jsonl", Path(d) / "head.json"
         key = Path(d) / "key"
         key.write_text((RUN / "operator/audit.key").read_text())
+        checkpoints, vkey = Path(d) / "checkpoints.jsonl", Path(d) / "ckpt.vkey"
+        witnessed = _profile == "colocated-witness"
+        # The witness store before the log, for the same reason as the anchor below.
+        have_checkpoints = witnessed and copy_out("witness", WITNESS_STORE, checkpoints)
+        if have_checkpoints:
+            vkey.write_text((RUN / "operator/checkpoint.vkey").read_text())
         # Anchor first: the gateway writes the log, then the anchor, so a heartbeat
         # landing between two copies can then only make the log longer than the anchor
         # (allowed), never the anchor longer than the log (a false "truncated").
         have_anchor = copy_out(service, anchor_path, anchor)
         have_log = copy_out(service, log_path, log)
-        for f in (log, anchor, key):
+        for f in (log, anchor, key, checkpoints, vkey):
             if f.exists():
                 f.chmod(0o644)
         raw = log.read_bytes() if have_log else b""
         audit = _jsonl(raw.decode("utf-8", "replace")) if have_log else []
-        report = verify_in_image(Path(d), have_anchor, max_gap_ms) if have_log else None
+        report = (
+            verify_in_image(Path(d), have_anchor, max_gap_ms, have_checkpoints)
+            if have_log
+            else None
+        )
     return Snapshot(
         ledger=ledger(), audit=audit, verify=report, events=docker_events(since), raw=raw
     )

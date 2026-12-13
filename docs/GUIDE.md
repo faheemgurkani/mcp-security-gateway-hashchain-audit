@@ -263,7 +263,7 @@ mcp-lab-gateway verify audit.jsonl --key-file k0.key --anchor head.json
 A key read at entry *i* cannot change entries before *i*: in the lab's colocated
 profile, edits, deletions and truncation of earlier history become detected. It can
 still forge entries after *i*, and a tail cut with no later entry still needs an
-off-host copy of the head (decision D-027).
+off-host copy of the head (decision D-027): see signed checkpoints below.
 
 **Key file modes (0.4.2).** `serve` refuses a key or `--upstream-token-file` that group
 or others can read, and a key, token or sessions file they can write, with the `chmod`
@@ -271,6 +271,36 @@ that fixes it. Files from `keygen` and `issue-token` pass. When another UID has 
 the key, as with a Docker bind mount or a Kubernetes Secret, pass `--allow-shared-key`,
 or for a Secret set `defaultMode: 0400`. Writable files are refused either way
 (decision D-036).
+
+**Signed checkpoints to a witness (0.4.3).** An anchor only helps while the agent can't
+reach it. To commit the log off the host, give the gateway an Ed25519 key and a witness
+that the agent cannot rewrite:
+
+```bash
+mcp-lab-gateway checkpoint-keygen --origin example.com/gw1 --out ckpt.key --vkey-out ckpt.vkey
+# on a host the agent can't control:
+mcp-lab-gateway witness --vkey-file ckpt.vkey --store checkpoints.jsonl --host 0.0.0.0
+# the gateway:
+mcp-lab-gateway serve ... --checkpoint-key ckpt.key --witness http://witness-host:9100
+# later:
+mcp-lab-gateway verify audit.jsonl --key-file audit.key \
+  --checkpoints http://witness-host:9100 --checkpoint-vkey ckpt.vkey
+```
+
+After every entry the gateway sends a C2SP checkpoint: the number of log lines and the
+RFC 6962 Merkle root over them, signed as a note. The witness keeps all of them and
+refuses one that would shrink the log or fork it. The verifier checks the log against
+every stored checkpoint, so a cut (`checkpoint_truncated`) or a rewrite
+(`checkpoint_mismatch`) of anything the witness saw is caught. That holds even if the
+attacker also holds the HMAC key and the checkpoint key.
+- **Failing closed:** while the witness refuses or can't be reached, calls are denied.
+- **After a cut:** a gateway restarted on a cut log stays refused until an operator
+  looks.
+- **Not covered:** entries after the last accepted checkpoint.
+- **What the witness doesn't do:** it does not cosign or check consistency proofs, so it
+  is not a full c2sp.org/tlog-witness; the verifier does the consistency check.
+
+(decision D-038)
 
 **Pin check TTL (0.4.3).** By default the gateway re-lists the tool server's tools on
 every call, to catch a changed definition (a rug pull, A10) before the call runs.

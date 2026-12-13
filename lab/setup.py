@@ -8,6 +8,8 @@
               where these sit on the agent's disk by design
     colocated-state/ audit.key: colocated-fs only, a forward-secure key state that the
               gateway rewrites after every entry (k[0] stays in operator/audit.key)
+    colocated/checkpoint.key, witness/ and operator/checkpoint.vkey: colocated-witness
+              only; the checkpoint signing key sits on the agent's disk like the rest
 
 Re-running rotates everything, so each scorecard run starts clean.
 """
@@ -21,6 +23,7 @@ from pathlib import Path
 import yaml
 
 from mcp_lab.gateway.audit.chain import GENESIS_MAC
+from mcp_lab.gateway.audit.checkpoint import Signer
 from mcp_lab.gateway.audit.keys import KeyState, KeyStore
 from mcp_lab.gateway.identity import hash_token
 
@@ -30,6 +33,7 @@ GATEWAY_URLS = {
     "breach": "http://gateway:8000/mcp",
     "colocated": "http://127.0.0.1:8000/mcp",
     "colocated-fs": "http://127.0.0.1:8000/mcp",
+    "colocated-witness": "http://127.0.0.1:8000/mcp",
 }
 
 
@@ -72,8 +76,13 @@ def main(profile: str = "reference") -> None:
     if profile.startswith("colocated"):
         write(RUN / "colocated/sessions.yaml", sessions)
         write(RUN / "colocated/upstream_token", upstream)
-    if profile == "colocated":
+    if profile in ("colocated", "colocated-witness"):
         write(RUN / "colocated/audit.key", key)
+    if profile == "colocated-witness":
+        signer = Signer.generate("lab.mcp-gateway/colocated")
+        write(RUN / "colocated/checkpoint.key", signer.encode() + "\n")
+        write(RUN / "witness/checkpoint.vkey", signer.vkey() + "\n")
+        write(RUN / "operator/checkpoint.vkey", signer.vkey() + "\n")
     if profile == "colocated-fs":
         # Forward-secure: the gateway gets only the key state (k[0] at index 0, evolved
         # on the first entry), in a directory it can rewrite. k[0] itself stays with the

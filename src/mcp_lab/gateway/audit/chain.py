@@ -17,6 +17,10 @@ appended to while the gateway was down) it continues from the anchor head, which
 the agent cannot reach, and first records a ``resume_mismatch`` entry with both
 heads. The cut then shows as a seq gap and a broken link to any verifier, instead
 of being covered by the next anchor update (#12).
+
+With a checkpoint ``Publisher`` (#35), every entry is also committed to a witness off
+the host as a signed checkpoint. A witness that refuses or can't be reached raises
+``AuditWriteError`` after the entry is written, so the caller fails closed.
 """
 
 import hashlib
@@ -30,6 +34,7 @@ from typing import Any
 
 from mcp_lab.gateway.audit.anchor import FileAnchor, Head
 from mcp_lab.gateway.audit.canonical import canonical, jsonl_line
+from mcp_lab.gateway.audit.checkpoint import Publisher, log_lines
 from mcp_lab.gateway.audit.keys import KeyState, KeyStore, evolve, mac_key
 
 GENESIS_MAC = "0" * 64
@@ -52,9 +57,13 @@ class AuditChain:
         path: str | os.PathLike[str],
         key: bytes | KeyStore,
         anchor: FileAnchor | None = None,
+        checkpoint: Publisher | None = None,
     ):
         self.path = Path(path)
         self._anchor = anchor
+        self._checkpoint = checkpoint
+        if checkpoint is not None and self.path.exists():
+            checkpoint.load(log_lines(self.path.read_bytes()))
         self._lock = threading.Lock()
         self._store: KeyStore | None = key if isinstance(key, KeyStore) else None
         if self._store is not None:
@@ -212,4 +221,9 @@ class AuditChain:
                 raise AuditWriteError(f"audit write failed: {e}") from e
             self._seq += 1
             self._prev_mac = entry["mac"]
+            if self._checkpoint is not None:
+                try:  # after the state advances: the entry is in the log either way
+                    self._checkpoint.add(line[:-1])
+                except (OSError, ValueError) as e:
+                    raise AuditWriteError(f"witness did not take the checkpoint: {e}") from e
             return entry

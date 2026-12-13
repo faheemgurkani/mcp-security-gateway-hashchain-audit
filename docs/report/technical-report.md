@@ -411,8 +411,9 @@ key.
 - **What becomes detectable:** edits, deletions and truncation (with or without a
   restart) of history written before the read.
 - **What does not:** appending forged entries after the read (A11), and the bypasses
-  (A4–A6). A tail cut with no later entry still needs an off-host witness
-  (Ma and Tsudik, 2008; C2SP witnesses).
+  (A4–A6). A tail cut with no later entry needs an off-host witness (Ma and Tsudik,
+  2008). Since 0.4.3 the gateway can send a signed C2SP checkpoint after every entry
+  (#35); the `colocated-witness` profile shows the effect.
 
 **Readers.** 16 JSON readers were run on 9 constructs (`docs/results/benchmarks.md`):
 - **Duplicate keys:** simdjson, SQLite and polars keep the first value, DuckDB refuses,
@@ -503,7 +504,8 @@ results are a **lower bound** that will rise with capability and turn budget.
 - **The generic forger** knows only catalogued schemes; `n/a` means "not recognised", not
   "secure".
 - **The reference gateway's** heartbeat and anchor detect, but do not prevent, attacks
-  once isolation fails. It has no off-host anchor or transparency-log integration yet.
+  once isolation fails. Its off-host commitment (0.4.3, #35) is a simple witness: no
+  cosignatures or consistency proofs, and no transparency-log integration.
 - **Forward-secure keys** protect only history before a key is read. The key-state file
   is overwritten, not securely erased, and on many filesystems the old bytes may survive.
 - **The 0.4.0 attacks were found by the same people who fixed them.** A16 depends on a

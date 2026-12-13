@@ -59,8 +59,9 @@ and the pin check; about 1.9 ms with `--pin-ttl 30`. Forward-secure keys add lit
 
 - **Bypasses:** in the colocated profile the agent can still bypass the gateway (A4–A6)
   and forge entries after reading the key (A11). Only isolation fixes those.
-- **Tail truncation:** a cut with no later entry still needs a copy of the head held
-  off the machine (a witness).
+- **Tail truncation:** a cut with no later entry needs a copy of the head held off the
+  machine. Since 0.4.3 that exists as signed checkpoints to a witness (#35, D-038), as
+  an option; without it the gap remains.
 - **Third-party gateways:** their results for the new attacks wait on telling their
   maintainers (D-026).
 - **The real-model question:** see `docs/results/scorecard-llm-m10.md`.
