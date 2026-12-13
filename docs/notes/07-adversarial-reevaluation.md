@@ -52,8 +52,8 @@ The results are in `docs/results/scorecard.md`, with the old version kept as
 
 ## What it costs
 
-About 4 ms per tool call through the gateway, mostly two disk syncs. Forward-secure keys
-add about 0.15 ms.
+About 3.3 ms per tool call through the gateway (4 ms before 0.4.3), mostly two disk syncs
+and the pin check; about 1.9 ms with `--pin-ttl 30`. Forward-secure keys add little.
 
 ## What is still open
 

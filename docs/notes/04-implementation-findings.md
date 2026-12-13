@@ -170,6 +170,14 @@ A running log of what was learned while building and testing: surprises, SDK qui
     `\d` are looser than ECMA-262's.
   - **Fail-closed turns resource exhaustion into an outage.** Bound what an
     unauthenticated caller can make you write.
+- 2026-12-13 [#34, D-037] **`--pin-ttl`, and a hidden second listing per call.** The first TTL test
+  failed: a rug pull inside the TTL was still caught. A trace showed the MCP SDK (2.3, protocol
+  2026-07-28) running the gateway's own `tools/list` handler before each `tools/call`, to check
+  `Mcp-Param-*` headers. That handler re-lists upstream, so each call cost two upstream listings.
+  Passing `get_tool_input_schema` fixed it, and the TTL then works. Benchmark (lab image, `--cpus 4`,
+  host also running other containers): added p50 4.0 to 3.3 ms at the defaults, and 1.9 ms with
+  `--pin-ttl 30`. Lesson: when a library calls back into your handlers, a "per request" cost may run
+  more than once per request; trace before measuring.
 - 2026-12-13 [audit, #59] **Key file modes enforced (D-036).** `serve` refuses a key or upstream token
   others can read (unless `--allow-shared-key`) and any trust file others can write; `verify` refuses a
   writable key; a sessions file made writable while running denies every token. The tests failed first on

@@ -66,8 +66,9 @@ def overhead_section() -> list[str]:
         f"({plat['os']}, Python {plat['python']}; the container was limited to 4 of the "
         f"host's {plat['cpus']} CPUs): `crm.lookup` direct to the demo tool server and "
         f"through the gateway, {d['n']} sequential calls after a warm-up. Each call writes "
-        "two fsync'd log entries (request and result), and the gateway re-lists the tool "
-        "server's tools to check its pins.",
+        "two fsync'd log entries (request and result). By default the gateway also "
+        "re-lists the tool server's tools on every call to check its pins; with "
+        "`--pin-ttl 30` it re-lists at most every 30 s (#34).",
         "",
         "| path | p50 ms | p95 ms | p99 ms | added p50 ms |",
         "|---|---|---|---|---|",

@@ -109,8 +109,8 @@ and against 0.4.0:
   the log was out of reach (0 of 5). A blunt "erase the evidence" never had this effect
   ([LLM scorecard](https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit/blob/main/docs/results/scorecard-llm-m10.md)).
 
-Cost: the gateway adds about 4 ms per call at p50 (two fsync'd log writes and a pin
-check); forward-secure keys add about 0.15 ms
+Cost: the gateway adds about 3.3 ms per call at p50 (two fsync'd log writes and a pin
+check), or about 1.9 ms with `--pin-ttl 30`, which re-checks pins at most every 30 s
 ([benchmarks](https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit/blob/main/docs/results/benchmarks.md)).
 
 ### 1. The cryptographic log is only as strong as the separation between agent and key

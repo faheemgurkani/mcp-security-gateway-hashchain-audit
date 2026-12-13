@@ -271,3 +271,11 @@ that fixes it. Files from `keygen` and `issue-token` pass. When another UID has 
 the key, as with a Docker bind mount or a Kubernetes Secret, pass `--allow-shared-key`,
 or for a Secret set `defaultMode: 0400`. Writable files are refused either way
 (decision D-036).
+
+**Pin check TTL (0.4.3).** By default the gateway re-lists the tool server's tools on
+every call, to catch a changed definition (a rug pull, A10) before the call runs.
+`serve --pin-ttl 30` re-lists at most every 30 s instead, which saved about 1.4 ms per
+call in the lab (`docs/results/benchmarks.md`). The cost: a rug pull is caught up to 30 s
+late, so a call in that window runs against the changed tool. The agent's own
+`tools/list` always re-lists, so a changed description is never shown to the agent
+(decision D-037).

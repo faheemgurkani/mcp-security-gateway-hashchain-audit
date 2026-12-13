@@ -201,6 +201,17 @@ The sessions file is re-checked on each reload and fails closed. Symlinks are fo
 - **Symlinks:** Kubernetes mounts Secrets through symlinks, so `O_NOFOLLOW` would break a common deployment. Anyone able to swap the link could replace the file anyway.
 - **Scope:** mode bits are skipped on Windows, and ownership is not checked, because bind mounts change it.
 
+### D-037 · 2026-12-13 · accepted
+**Context:** #34 asked for a TTL on the per-call pin check, which re-lists the tool server's tools on every call. Measuring it turned up more: on protocol 2026-07-28, the MCP SDK (2.3) runs the server's own `tools/list` handler before every `tools/call`, to validate `Mcp-Param-*` headers. The gateway's handler re-lists upstream, so every call made two upstream listings, and a TTL on the call path alone saved nothing.
+**Decision:**
+- **The SDK hook:** the gateway passes `get_tool_input_schema`, served from the schemas pinned at start. A quarantined or unknown tool returns none, and `call_tool` refuses it anyway.
+- **The TTL:** `--pin-ttl SECONDS`, default 0 (every call, unchanged). The call path skips the re-list while the last listing is younger than the TTL. The agent's own `tools/list` always re-lists. A non-zero TTL is recorded in `proxy_start`, so the log shows which setting was in force.
+
+**Rationale:**
+- **Default 0:** catching a rug pull before the next call is the stronger default, and the TTL is a cost/latency choice for the operator.
+- **Agent listing exempt:** the agent never sees a changed description, which is how a rug pull plants instructions; only calls in the window are exposed.
+- **Measured:** at the defaults, added p50 went from 4.0 to 3.3 ms; `--pin-ttl 30` brought it to 1.9 ms. The tests cover a rug pull inside and after the TTL, and the agent's listing.
+
 ### D-028 · 2026-12-09 · accepted
 **Context:** the lab's observer and judge parsed the log the same way the verifier does (Python `json`, `str.splitlines()`), so they shared its blind spots. A duplicate-key edit scored "blocked: log unchanged".
 **Decision:**

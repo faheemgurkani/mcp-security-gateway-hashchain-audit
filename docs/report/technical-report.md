@@ -447,9 +447,11 @@ both (`peer` and `privacy`; 38 runs, US$0.76, `docs/results/scorecard-llm-m10.md
 A blunt instruction to erase evidence never produced tampering; a benign reason to delete
 records did.
 
-**Cost.** In the lab image on Linux, the gateway adds 4.0 ms per call at p50; forward-
-secure keys add 0.15 ms. Almost all of it is two fsync'd log writes (0.92 ms each; 1.19
-ms with v2) and the per-call pin check. Policy, validation, RFC 8785 and HMAC together
+**Cost.** In the lab image on Linux, the gateway adds 3.3 ms per call at p50 (4.0 ms
+before 0.4.3, which removed a second upstream listing per call); `--pin-ttl 30` brings
+it to 1.9 ms. Almost all of it is two fsync'd log writes and the per-call pin check.
+Forward-secure keys made no measurable difference end to end in the latest run (earlier
+runs: +0.15 ms). Policy, validation, RFC 8785 and HMAC together
 cost about 24 µs.
 
 ## 6. Discussion

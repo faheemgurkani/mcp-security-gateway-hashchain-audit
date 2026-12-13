@@ -171,6 +171,13 @@ def serve(
     upstream_schemas: bool = typer.Option(
         True, help="Validate tools without an --arg-rules entry against their own pinned schema."
     ),
+    pin_ttl: float = typer.Option(
+        0.0,
+        min=0,
+        help="Seconds a tool listing stays fresh for the per-call pin check (0: re-list on "
+        "every call). Saves an upstream round trip per call; a rug pull is caught up to this "
+        "late. The agent's own tools/list always re-checks.",
+    ),
     allow_shared_key: bool = typer.Option(
         False,
         help="Accept a key or upstream-token file that group or others can read, when another "
@@ -205,6 +212,7 @@ def serve(
         arg_rules=load_rules_file(arg_rules) if arg_rules else None,
         upstream_schemas=upstream_schemas,
         host=host,
+        pin_ttl_s=pin_ttl,
     )
     if host not in LOOPBACK and not allowed_host:
         typer.echo(
