@@ -32,6 +32,7 @@ Related:
 | 2026-12-13 | `scan` made a required check on `main` (owner-approved); #59 fixed (PR #63, D-036) |
 | 2026-12-13 | Release 0.4.2 (PR #64, tag `v0.4.2`): #59's fix on PyPI after owner approval; GitHub release `v0.4.2` marked latest |
 | 2026-12-13 | #34 and #35 closed (PRs #66, #67; D-037, D-038). Release 0.4.3 (PR #68, tag `v0.4.3`): on PyPI after owner approval; GitHub release `v0.4.3` marked latest |
+| 2026-12-14 | Bot PRs #69–#71 closed by the owner. Docs pruned and one README badge (PR #73, D-039); release 0.4.4, documentation only (tag `v0.4.4`): on PyPI after owner approval; GitHub release `v0.4.4` marked latest |
 
 ## Status
 
@@ -57,7 +58,8 @@ from 61 to **96**.
 |---|---|---|
 | 0.4.1 | #39–#43, #47, #49–#51 | 2026-12-13 |
 | 0.4.2 | #59 | 2026-12-13 |
-| 0.4.3 (latest) | follow-ups #34 (`--pin-ttl`), #35 (signed checkpoints to an off-host witness) | 2026-12-13 |
+| 0.4.3 | follow-ups #34 (`--pin-ttl`), #35 (signed checkpoints to an off-host witness) | 2026-12-13 |
+| 0.4.4 (latest) | documentation only: one README badge, stale docs corrected (D-039) | 2026-12-14 |
 
 A clean install of 0.4.2 was checked: `serve` refuses a 0644 key, exits 2 and names the `chmod` that
 fixes it.
