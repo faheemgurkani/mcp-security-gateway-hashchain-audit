@@ -4,7 +4,11 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
-## [Unreleased]
+## [0.4.3] - 2026-12-13
+
+Closes #34 and #35. Nothing that worked in 0.4.2 changes by default: both features are
+opt-in, and the only default-path change removes a hidden second upstream listing per
+call.
 
 ### Added
 - **Off-host head commitments: signed checkpoints and a witness (#35).**
