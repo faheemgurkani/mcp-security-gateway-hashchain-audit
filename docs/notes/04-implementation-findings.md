@@ -176,7 +176,10 @@ A running log of what was learned while building and testing: surprises, SDK qui
   the old code, where `serve` accepted a 0644 key and started. Our own launchers (`mcp_lab.reference`, the
   e2e fixture, `lab/bench`) wrote keys with the umask (0644) and now `chmod` explicitly. The lab passes
   `--allow-shared-key` (bind mounts), and the colocated-fs key state went from 0666 to 0644. Also on
-  2026-12-13: 0.4.1 is on PyPI, and `scan` is a required check on `main` (owner-approved).
+  2026-12-13: 0.4.1 is on PyPI, and `scan` is a required check on `main` (owner-approved). Released as
+  0.4.2 (PR #64, run 49084365732). Right after publishing, PyPI's project JSON still listed 0.4.1, and
+  uv's cached index found no 0.4.2. The version endpoint and `/simple/` already listed it, so check those,
+  and install with `--no-cache`.
 - 2026-12-12 [audit follow-ups, 0.4.1] **#49, #50, #51 closed; 0.4.1 released.** Expiring and revocable
   tokens (D-033), a secret/Unicode scan in CI (D-034), and the Docker lab's bypass scenarios in CI (D-035;
   first run: A4, A6, A8 blocked). Lessons:
