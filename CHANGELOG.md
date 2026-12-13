@@ -4,7 +4,14 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
-## [Unreleased]
+## [0.4.2] - 2026-12-13
+
+The last open item from the adversarial audit of 2026-12-12 (#59). **Upgrade note:**
+`serve` now refuses to start with a key or upstream-token file that group or others can
+read, or any trust file they can write. Keys from `keygen` pass. If a key copied with
+the default umask (0644) stops the gateway, run the `chmod` the error names. If another
+UID must read the key (a container bind mount, a Kubernetes Secret), pass
+`--allow-shared-key`.
 
 ### Security
 - **The gateway refuses key files other users can read or change (#59).** `serve` used
@@ -21,6 +28,11 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
   verifies. `keygen` already writes 0600, so keys it made are unaffected. Symlinks are
   followed, and the file they point to is checked (Kubernetes Secrets are symlinks; give
   them `defaultMode: 0400` or pass `--allow-shared-key`).
+
+### Changed
+- **The release's TestPyPI install check re-fetches the index on every retry (#57).**
+  uv had cached TestPyPI's index page from the first try, before it listed the new
+  upload, so 0.4.1's first check failed.
 
 ## [0.4.1] - 2026-12-12
 
