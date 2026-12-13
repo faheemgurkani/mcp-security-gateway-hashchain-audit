@@ -9,8 +9,16 @@ from pathlib import Path
 import typer
 import yaml
 
-from mcp_lab.gateway.audit import AuditChain, FileAnchor, verify_log
+from mcp_lab.gateway.audit import AuditChain, FileAnchor, Issue, verify_log
 from mcp_lab.gateway.audit.chain import GENESIS_MAC
+from mcp_lab.gateway.audit.checkpoint import (
+    CheckpointError,
+    Publisher,
+    Signer,
+    Verifier,
+    open_checkpoint,
+    read_notes,
+)
 from mcp_lab.gateway.audit.keys import KeyState, KeyStore
 from mcp_lab.gateway.identity import SessionRegistry, hash_token
 from mcp_lab.gateway.identity.session import new_token
@@ -70,6 +78,45 @@ def keygen(
     _write_new(out, "")
     KeyStore(out).save(KeyState(0, k0, GENESIS_MAC))
     typer.echo(f"wrote {out} (gateway key state) and {verify_key} (verification key k[0])")
+
+
+@app.command("checkpoint-keygen")
+def checkpoint_keygen(
+    origin: str = typer.Option(
+        ..., help="The log's name, e.g. example.com/gateway-1 (no spaces or '+')."
+    ),
+    out: Path = typer.Option(..., help="The gateway's checkpoint signing key (mode 0600)."),
+    vkey_out: Path = typer.Option(..., help="The verifier key, for the witness and verifiers."),
+):
+    """Generate an Ed25519 key for signing checkpoints to a witness (#35)."""
+    try:
+        signer = Signer.generate(origin)
+    except CheckpointError as e:
+        raise typer.BadParameter(str(e)) from None
+    _write_new(out, signer.encode() + "\n")
+    _write_new(vkey_out, signer.vkey() + "\n")
+    vkey_out.chmod(0o644)  # public
+    typer.echo(f"wrote {out} (signing key) and {vkey_out} (verifier key: {signer.vkey()})")
+
+
+@app.command()
+def witness(
+    vkey_file: Path = typer.Option(..., help="The gateway's verifier key (checkpoint-keygen)."),
+    store: Path = typer.Option(Path("checkpoints.jsonl"), help="Append-only checkpoint store."),
+    host: str = "127.0.0.1",
+    port: int = 9100,
+):
+    """Run a checkpoint witness: keeps every signed checkpoint and refuses rollbacks."""
+    from mcp_lab.gateway.witness import Witness, make_server
+
+    try:
+        w = Witness(Verifier.parse(read_checked(vkey_file, secret=False)), store)
+    except (CheckpointError, InsecureFile) as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2) from None
+    server = make_server(w, host, port)
+    typer.echo(f"witness for {w.verifier.name} on {host}:{port}, store {store}", err=True)
+    server.serve_forever()
 
 
 TTL_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -178,6 +225,15 @@ def serve(
         "every call). Saves an upstream round trip per call; a rug pull is caught up to this "
         "late. The agent's own tools/list always re-checks.",
     ),
+    checkpoint_key: Path | None = typer.Option(
+        None, help="Ed25519 key from checkpoint-keygen: sign a checkpoint after every entry."
+    ),
+    witness_url: str | None = typer.Option(
+        None,
+        "--witness",
+        help="Where checkpoints go: a witness URL (http://witness:9100) or a local store file. "
+        "Calls fail closed while the witness refuses or can't be reached.",
+    ),
     allow_shared_key: bool = typer.Option(
         False,
         help="Accept a key or upstream-token file that group or others can read, when another "
@@ -197,14 +253,26 @@ def serve(
             else None
         )
         registry = SessionRegistry.from_yaml(sessions)
-    except InsecureFile as e:
+        if (checkpoint_key is None) != (witness_url is None):
+            raise typer.BadParameter("--checkpoint-key and --witness go together")
+        publisher = (
+            Publisher(
+                Signer.parse(
+                    read_checked(checkpoint_key, secret=True, allow_shared=allow_shared_key)
+                ),
+                witness_url,
+            )
+            if checkpoint_key is not None and witness_url is not None
+            else None
+        )
+    except (InsecureFile, CheckpointError) as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(2) from None
     cfg = GatewayConfig(
         upstream_command=upstream,
         policy=Policy.from_yaml(policy),
         sessions=registry,
-        chain=AuditChain(log, key, FileAnchor(anchor) if anchor else None),
+        chain=AuditChain(log, key, FileAnchor(anchor) if anchor else None, publisher),
         heartbeat_s=heartbeat,
         upstream_env=dict(kv.split("=", 1) for kv in upstream_env) or None,
         upstream_token=token,
@@ -223,6 +291,28 @@ def serve(
     uvicorn.run(build_app(cfg), host=host, port=port, log_level="warning")
 
 
+def _witnessed(source: str, vkey_file: Path | None) -> tuple[list, list[Issue]]:
+    """Checkpoints whose signature verifies, and an issue for each one that doesn't."""
+    if vkey_file is None:
+        raise CheckpointError("--checkpoints needs --checkpoint-vkey")
+    verifier = Verifier.parse(read_checked(vkey_file, secret=False))
+    if source.startswith(("http://", "https://")):
+        import urllib.request
+
+        with urllib.request.urlopen(source.rstrip("/") + "/checkpoints", timeout=10) as r:  # noqa: S310
+            text = r.read().decode("utf-8")
+        notes = [json.loads(x)["note"] for x in text.splitlines() if x.strip()]
+    else:
+        notes = read_notes(source)
+    good, bad = [], []
+    for i, note in enumerate(notes, start=1):
+        try:
+            good.append(open_checkpoint(note, verifier))
+        except CheckpointError as e:
+            bad.append(Issue(0, None, "checkpoint_unverified", f"checkpoint {i}: {e}"))
+    return good, bad
+
+
 @app.command()
 def verify(
     log: Path,
@@ -231,16 +321,28 @@ def verify(
     ),
     anchor: Path | None = typer.Option(None),
     max_gap_ms: int | None = typer.Option(None, help="Flag silences longer than this."),
+    checkpoints: str | None = typer.Option(
+        None,
+        help="Witnessed checkpoints: a witness URL, its store file, or one note. The log "
+        "must contain the exact prefix each one commits to.",
+    ),
+    checkpoint_vkey: Path | None = typer.Option(
+        None, help="The gateway's checkpoint verifier key (needed with --checkpoints)."
+    ),
     as_json: bool = typer.Option(False, "--json"),
 ):
     """Verify a log; exit code 1 on any issue."""
     head = FileAnchor(anchor).read() if anchor else None
     try:  # a key others can replace would let them forge a log that verifies (#59)
         key = read_key(key_file)
-    except InsecureFile as e:
+        cps, unverified = (
+            _witnessed(checkpoints, checkpoint_vkey) if checkpoints is not None else ([], [])
+        )
+    except (InsecureFile, CheckpointError) as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(2) from None
-    report = verify_log(log, key, head, max_gap_ms)
+    report = verify_log(log, key, head, max_gap_ms, cps)
+    report.issues += unverified
     if as_json:
         typer.echo(
             json.dumps(

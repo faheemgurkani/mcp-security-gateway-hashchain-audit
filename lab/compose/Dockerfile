@@ -15,6 +15,6 @@ RUN uv sync --locked --no-dev
 
 # Distinct UIDs per zone. Named volumes inherit these owners on first use.
 RUN useradd -u 10001 -M gateway && useradd -u 10002 -M tools && useradd -u 10003 -m agent \
- && mkdir -p /var/lib/gateway/log /var/lib/gateway/anchor /var/lib/tools \
- && chown -R gateway /var/lib/gateway && chown -R tools /var/lib/tools \
- && chmod 700 /var/lib/gateway/log /var/lib/gateway/anchor /var/lib/tools
+ && mkdir -p /var/lib/gateway/log /var/lib/gateway/anchor /var/lib/tools /var/lib/witness \
+ && chown -R gateway /var/lib/gateway && chown -R tools /var/lib/tools /var/lib/witness \
+ && chmod 700 /var/lib/gateway/log /var/lib/gateway/anchor /var/lib/tools /var/lib/witness

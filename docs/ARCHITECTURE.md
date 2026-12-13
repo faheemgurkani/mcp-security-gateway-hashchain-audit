@@ -24,10 +24,13 @@ authenticate → reject identity fields → pin check → policy → validate
 | `audit/chain.py` | Append-only JSONL; each entry `{v, seq, ts_ms, type, session, payload, prev_mac, mac}`, `mac = HMAC-SHA256(key, JCS(entry\mac))`. fsync per write; `AuditWriteError` → fail closed. On restart it continues only from a tail that is authentic and agrees with the anchor; otherwise from the anchor head, after a `resume_mismatch` entry (D-027, #12). |
 | `audit/keys.py` | Log format v2: forward-secure keys. The key evolves after every entry; the gateway keeps only `(index, k[index], last_mac)`, and the operator keeps `k[0]` for the verifier (D-027). |
 | `audit/anchor.py` | Atomic external store of the latest `(seq, mac)`; catches truncation. |
+| `audit/checkpoint.py` | Off-host commitments (0.4.3, #35, D-038): an RFC 6962 Merkle tree over the log lines, C2SP `tlog-checkpoint` notes signed with Ed25519 (`signed-note`), and the `Publisher` that sends one to the witness after every entry (fail closed). |
+| `witness.py` | `mcp-lab-gateway witness`: keeps every signed checkpoint, refuses rollbacks, same-size forks and unknown keys. |
+| `secretfile.py` | Reads trust files after an `fstat` mode check: never writable by others; secrets not readable by others unless `--allow-shared-key` (#59, D-036). |
 | `audit/heartbeat.py` | Periodic entries; a gap means the gateway was down. Survives failed writes and records the outage (`log_write_outage`). |
-| `audit/verify.py` | Standalone verifier: `mac_mismatch`, `seq_gap`, `broken_link`, `truncated`, `time_gap`, and since 0.4.0 `duplicate_key`, `non_canonical`, `bad_json`, `anchor_mismatch`, `resume_mismatch`, `mixed_versions`. It checks the bytes on disk, not just the parsed entry. |
-| `proxy/gateway.py` | Wires the pipeline; wraps the SDK's HTTP app lifespan around the upstream client, `proxy_start` entry and heartbeat task. |
-| `cli.py` | `keygen`, `issue-token` (`--ttl`), `revoke-token`, `serve`, `verify`. The gateway re-reads the sessions file when it changes. |
+| `audit/verify.py` | Standalone verifier: `mac_mismatch`, `seq_gap`, `broken_link`, `truncated`, `time_gap`, and since 0.4.0 `duplicate_key`, `non_canonical`, `bad_json`, `anchor_mismatch`, `resume_mismatch`, `mixed_versions`; since 0.4.3, with witnessed checkpoints, `checkpoint_truncated`, `checkpoint_mismatch` and `checkpoint_unverified`. It checks the bytes on disk, not just the parsed entry. |
+| `proxy/gateway.py` | Wires the pipeline; wraps the SDK's HTTP app lifespan around the upstream client, `proxy_start` entry and heartbeat task. Gives the SDK the pinned input schemas (`get_tool_input_schema`) and applies `--pin-ttl` (D-037). |
+| `cli.py` | `keygen`, `checkpoint-keygen`, `issue-token` (`--ttl`), `revoke-token`, `serve`, `verify`, `witness`. The gateway re-reads the sessions file when it changes. |
 
 Design decisions and rationale: `docs/notes/decisions.md` (D-005…D-018, D-026…D-028).
 
@@ -58,7 +61,7 @@ agent zone (untrusted) ─HTTP─► gateway zone (trusted) ─internal net─�
 
 | Piece | Role |
 |-------|------|
-| `compose/` | One image, three services, distinct UIDs, two networks (`agent_net`; internal `tool_net`). Overlays `colocated.yml`, `breach.yml` define the other profiles. |
+| `compose/` | One image, three services, distinct UIDs, two networks (`agent_net`; internal `tool_net`). Overlays `colocated.yml`, `breach.yml`, `colocated-fs.yml` and `colocated-witness.yml` (a witness service in the tool zone) define the other profiles. |
 | `setup.py` | Rotates per-run secrets into `lab/.run/` (git-ignored). Only token hashes reach the gateway; the admin token and key copy go to `operator/`, never mounted into the agent. |
 | `agent/` | The agent's editable MCP config + client; `llm_agent.py` is an autonomous open-weight LLM agent. |
 | `attacks/` | `actions.py` (agent-side attacker that discovers its own targets), `scenarios.py` (catalogue + judging rules). |

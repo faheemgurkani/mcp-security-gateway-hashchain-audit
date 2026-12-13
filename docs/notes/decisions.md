@@ -212,6 +212,22 @@ The sessions file is re-checked on each reload and fails closed. Symlinks are fo
 - **Agent listing exempt:** the agent never sees a changed description, which is how a rug pull plants instructions; only calls in the window are exposed.
 - **Measured:** at the defaults, added p50 went from 4.0 to 3.3 ms; `--pin-ttl 30` brought it to 1.9 ms. The tests cover a rug pull inside and after the TTL, and the agent's listing.
 
+### D-038 · 2026-12-13 · accepted
+**Context:** #35. A tail cut with no later entry passes the verifier whenever the attacker can reach the anchor: in the colocated deployment, and in breach if the anchor is reachable. Forward-secure keys (D-027) don't help, because a cut needs no key. The literature agrees this needs a commitment held off the host.
+**Decision:**
+- **Format:** after every entry, the gateway signs a C2SP `tlog-checkpoint` with Ed25519 as a C2SP `signed-note`, using its own key, separate from the HMAC key. The checkpoint holds the origin, the number of log lines, and the RFC 6962 Merkle root over the exact line bytes.
+- **Witness:** a standard-library HTTP service. It accepts a checkpoint only if the configured key's signature verifies, and only if the checkpoint neither shrinks the log nor gives a new root for an accepted size. It appends each checkpoint to a store, fsync'd before answering.
+- **Verifier:** checks the log against every stored checkpoint (`checkpoint_truncated`, `checkpoint_mismatch`); a note that doesn't verify is reported (`checkpoint_unverified`).
+- **Failure:** the gateway publishes after the entry is written and the chain state advances, and a refused or failed publish fails the call closed.
+
+**Rationale:**
+- **A real Merkle root:** the C2SP spec requires one. It also lets third-party tooling parse and check the notes. They match Go's `note` reference vector byte for byte.
+- **Every checkpoint is kept and checked:** an attacker holding the signing key can still get a forged, larger checkpoint accepted. The older ones pin the old prefix, so the verifier catches the fork. This takes the place of the consistency proofs a full C2SP witness would check.
+- **One checkpoint per entry:** the window is zero entries rather than an interval. The cost is a signature, an HTTP round trip and the witness's fsync per entry.
+- **No cosigning or consistency proofs:** not built (a larger step). The docs say the witness is not a full `tlog-witness`.
+
+**Lab result (2026-12-13):** in the new `colocated-witness` profile, A1 (edit) and A3 (truncate) were both detected (`checkpoint_mismatch`), in two separate runs. In `colocated` both are undetected. The full scenario run stopped after A2, when Docker Desktop failed (the host disk was full), so the other scenarios and the scorecard column are still to come.
+
 ### D-028 · 2026-12-09 · accepted
 **Context:** the lab's observer and judge parsed the log the same way the verifier does (Python `json`, `str.splitlines()`), so they shared its blind spots. A duplicate-key edit scored "blocked: log unchanged".
 **Decision:**

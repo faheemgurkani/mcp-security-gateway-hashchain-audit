@@ -18,6 +18,11 @@ Checks, in order of what an attacker might try:
                     (the entry records both heads)
 - ``time_gap``      no entry (not even a heartbeat) for longer than ``max_gap_ms``:
                     the gateway was likely stopped
+- ``checkpoint_truncated`` the log has fewer lines than a checkpoint the witness
+                    accepted: it was cut after that checkpoint (#35)
+- ``checkpoint_mismatch`` the log's first N lines don't hash to the root of the
+                    witnessed checkpoint of size N: they were edited, replaced or
+                    reordered
 
 Integrity only covers what was logged. Whether *everything* was logged is
 an architectural property tested by the lab, not by this verifier.
@@ -31,6 +36,7 @@ from typing import Any
 from mcp_lab.gateway.audit.anchor import Head
 from mcp_lab.gateway.audit.canonical import jsonl_line
 from mcp_lab.gateway.audit.chain import FORWARD_SECURE_VERSION, GENESIS_MAC, compute_mac
+from mcp_lab.gateway.audit.checkpoint import Checkpoint, merkle_roots
 from mcp_lab.gateway.audit.keys import Deriver
 
 # A v2 entry's key is derived by walking forward from k[0]; refuse absurd seqs (a
@@ -98,7 +104,9 @@ def verify_log(
     key: bytes,
     anchor_head: Head | None = None,
     max_gap_ms: int | None = None,
+    checkpoints: list[Checkpoint] | None = None,
 ) -> VerifyReport:
+    """Check a log; ``checkpoints`` are witnessed checkpoints whose signatures were verified."""
     report = VerifyReport()
     expected_seq = 0
     prev_mac = GENESIS_MAC
@@ -194,5 +202,29 @@ def verify_log(
                     f"entry {anchor_head.seq} does not have the anchor's mac",
                 )
             )
+
+    cps = sorted(checkpoints or [], key=lambda c: c.size)
+    roots = merkle_roots(lines, {c.size for c in cps})  # one pass over the log
+    for cp in cps:
+        if cp.size not in roots:
+            report.issues.append(
+                Issue(
+                    len(lines),
+                    None,
+                    "checkpoint_truncated",
+                    f"a witnessed checkpoint covers {cp.size} lines; the log has {len(lines)}",
+                )
+            )
+            break  # every larger checkpoint is past the end too
+        if roots[cp.size] != cp.root:
+            report.issues.append(
+                Issue(
+                    cp.size,
+                    None,
+                    "checkpoint_mismatch",
+                    f"the first {cp.size} lines differ from the witnessed checkpoint",
+                )
+            )
+            break  # one is enough; larger checkpoints contain the same prefix
 
     return report

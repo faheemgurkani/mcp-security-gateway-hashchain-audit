@@ -107,7 +107,14 @@ def test_no_container_has_a_route_out():
 
 
 @pytest.mark.parametrize(
-    "name", ["docker-compose.yml", "breach.yml", "colocated.yml", "colocated-fs.yml"]
+    "name",
+    [
+        "docker-compose.yml",
+        "breach.yml",
+        "colocated.yml",
+        "colocated-fs.yml",
+        "colocated-witness.yml",
+    ],
 )
 def test_agent_container_gets_no_api_key(name):
     agent = _compose(name)["services"].get("agent", {})

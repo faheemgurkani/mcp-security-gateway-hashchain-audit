@@ -16,6 +16,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from mcp_lab.gateway.audit import FileAnchor, verify_log
+from mcp_lab.gateway.audit.checkpoint import Signer, Verifier, open_checkpoint, read_notes
 from mcp_lab.gateway.identity import hash_token
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +32,13 @@ def _free_port() -> int:
 
 @pytest.fixture
 def gateway(tmp_path, request):
-    extra = list(getattr(request, "param", []))  # more `serve` options, via indirect=True
+    # more `serve` options, via indirect=True; "{tmp}" stands for this test's directory
+    extra = [a.replace("{tmp}", str(tmp_path)) for a in getattr(request, "param", [])]
+    if "--checkpoint-key" in extra:
+        signer = Signer.generate("example.com/e2e")
+        (tmp_path / "ckpt.key").write_text(signer.encode())
+        (tmp_path / "ckpt.key").chmod(0o600)
+        (tmp_path / "ckpt.vkey").write_text(signer.vkey())
     (tmp_path / "key").write_text(KEY_HEX)
     (tmp_path / "key").chmod(0o600)
     (tmp_path / "sessions.yaml").write_text(
@@ -317,3 +324,23 @@ async def test_pin_ttl_never_delays_the_agents_own_listing(gateway):
         r = await c.call_tool("crm.lookup", {"customer_id": "C1001"})
         assert r.is_error and "definition changed" in _text(r)
     assert _lookups(gateway) == 4
+
+
+@pytest.mark.parametrize(
+    "gateway",
+    [["--checkpoint-key", "{tmp}/ckpt.key", "--witness", "{tmp}/checkpoints.jsonl"]],
+    indirect=True,
+)
+async def test_every_entry_is_witnessed(gateway):
+    """#35: serve signs a checkpoint after every entry; the last one covers the whole log."""
+    d = gateway["dir"]
+    async with _client(gateway["url"], USER_TOKEN) as c:
+        assert not (await c.call_tool("crm.lookup", {"customer_id": "C1001"})).is_error
+    await anyio.sleep(0.6)  # a heartbeat
+    v = Verifier.parse((d / "ckpt.vkey").read_text())
+    cps = [open_checkpoint(n, v) for n in read_notes(d / "checkpoints.jsonl")]
+    lines = (d / "audit.jsonl").read_bytes().count(b"\n")
+    assert [c.size for c in cps] == list(range(1, len(cps) + 1))
+    assert cps[-1].size in (lines, lines - 1)  # a heartbeat may land between the reads
+    report = verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX), checkpoints=cps)
+    assert report.ok, report.issues

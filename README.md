@@ -242,8 +242,8 @@ collaborators are very welcome. Some ways to help:
 - **Deployment profiles and checks:** Kubernetes, systemd sandboxing, remote OAuth
   gateways.
 - **LLM attackers:** more models, framings, longer budgets and more runs.
-- **Reference gateway upgrades:** an off-host head anchor (C2SP checkpoints or
-  witnesses), and signed checkpoints.
+- **Reference gateway upgrades:** cosigned checkpoints and consistency proofs (a full
+  C2SP `tlog-witness`). Signed checkpoints to a simple witness exist since 0.4.3 (#35).
 
 [`CONTRIBUTING.md`](https://github.com/faheemgurkani/mcp-security-gateway-hashchain-audit/blob/main/CONTRIBUTING.md) says where each kind of change goes, and the ground
 rules: judge from outside the gateway, don't overclaim, and disclose privately to a

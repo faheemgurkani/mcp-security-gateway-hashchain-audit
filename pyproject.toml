@@ -21,6 +21,7 @@ classifiers = [
     "Topic :: Software Development :: Testing",
 ]
 dependencies = [
+    "cryptography>=44",  # Ed25519 checkpoint signatures (#35); already required via mcp
     "jsonschema>=4.20",
     "mcp>=2.3,<3",
     "pydantic>=2.7",

@@ -7,6 +7,20 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 ## [Unreleased]
 
 ### Added
+- **Off-host head commitments: signed checkpoints and a witness (#35).**
+  `serve --checkpoint-key KEY --witness URL` signs a C2SP `tlog-checkpoint` after every
+  entry (an RFC 6962 Merkle root over the log lines, Ed25519 `signed-note`) and sends it
+  to a witness. Calls fail closed while the witness refuses or can't be reached.
+  - `mcp-lab-gateway witness` (standard library HTTP) keeps every checkpoint and refuses
+    rollbacks, forks at the same size and unknown keys.
+  - `verify --checkpoints URL|FILE --checkpoint-vkey FILE` reports
+    `checkpoint_truncated` and `checkpoint_mismatch`, so a tail cut or rewrite of
+    witnessed history is caught even by an attacker holding every key.
+  - `checkpoint-keygen` writes the signing key and the verifier key.
+  - The note format matches Go's `golang.org/x/mod/sumdb/note` reference vector byte for
+    byte.
+  - New lab profile `colocated-witness`.
+  - `cryptography` is now a direct dependency; it was already installed through `mcp`.
 - **`serve --pin-ttl SECONDS` (#34).** The per-call pin check re-lists the upstream
   tools only when the last listing is older than this (default 0: every call, as
   before). The agent's own `tools/list` always re-lists. The trade-off: a rug pull is
