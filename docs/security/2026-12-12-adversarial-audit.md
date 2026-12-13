@@ -52,7 +52,7 @@ Following that one credential led to the most serious finding (#42).
 | #49 | Session tokens never expired; revoking one needed a restart | low | PR #53 | fixed |
 | #50 | No CI scan for committed secrets (raw or encoded) or invisible Unicode | low | PR #54 | fixed |
 | #51 | Bypass scenarios A4, A6 and A8 proven only on a workstation, not in CI | high if it regressed | PR #55 | fixed |
-| #59 | The gateway loads its HMAC key whatever the file's permissions (check X14) | low | PR_NUM | fixed (2026-12-13) |
+| #59 | The gateway loads its HMAC key whatever the file's permissions (check X14) | low | PR #63 | fixed |
 
 **Also found while fixing:**
 - a release-check flaw (uv's cached index page, PR #57);
@@ -254,7 +254,7 @@ The `Lab` workflow builds the lab image and runs A4, A6 and A8 against the refer
 weekly, on demand, and on PRs that touch the lab, the gateway or the demo tools, and fails on any undetected
 result. First run: all three blocked.
 
-### #59: the gateway's own key file mode is not checked (fixed 2026-12-13, PR_NUM, D-036)
+### #59: the gateway's own key file mode is not checked (fixed 2026-12-13, PR #63, D-036)
 
 Check X14, carried over from the sibling containment proxy's audit. `keygen` writes 0600, but `read_key()`
 and `KeyStore.load()` accept any mode, so a key copied, restored or mounted as 0644 is used as is. A local
