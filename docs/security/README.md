@@ -28,6 +28,7 @@ Related:
 | 2026-12-12 | Release 0.4.1 (PR #56, tag `v0.4.1`). The first TestPyPI install check fails on a cached index page; the re-run passes; PR #57 fixes the workflow |
 | 2026-12-12 | Docs: PR #58 (D-033 to D-035). Check X14 applied: #59 opened |
 | 2026-12-13 | This folder completed. The new `scan` job's first catch: an invisible character in a draft of these docs (PR #60, closed and redone clean) |
+| 2026-12-13 | PyPI publish approved: 0.4.1 on PyPI, GitHub release `v0.4.1` marked latest |
 
 ## Status
 
@@ -47,8 +48,9 @@ Related:
 **Score** (`adversarial-audit` rubric): core 14 went from 75 (capped at D) to **96**, and the extended set
 from 61 to **96**.
 
-**Release:** 0.4.1 is built, on TestPyPI and install-checked. The PyPI publish is approval-gated, and this
-line is updated once it is approved.
+**Release:** 0.4.1 is on PyPI (approved and published 2026-12-13) and is the latest GitHub release.
+`pip install mcp-gateway-lab==0.4.1` in a clean environment installs it, with `issue-token --ttl` and
+`revoke-token`.
 
 ## What runs on every change
 
