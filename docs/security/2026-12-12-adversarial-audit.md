@@ -339,7 +339,9 @@ before the audit (504e7bb, v0.4.0) and against the fixed `main`:
 All fixes ship in **mcp-gateway-lab 0.4.1** (PR #56, tag `v0.4.1`, release run 49005195094):
 - build and TestPyPI upload: passed;
 - TestPyPI install check: passed on the re-run (see "Found while fixing");
-- PyPI: approval-gated; status in `README.md`.
+- PyPI: approved by the owner and published on 2026-12-13
+  (https://pypi.org/project/mcp-gateway-lab/0.4.1/); a clean install was checked;
+- GitHub release `v0.4.1`, marked latest, with the CHANGELOG notes.
 
 ## Re-running this audit
 
