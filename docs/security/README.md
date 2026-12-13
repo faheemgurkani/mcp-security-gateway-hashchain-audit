@@ -29,7 +29,8 @@ Related:
 | 2026-12-12 | Docs: PR #58 (D-033 to D-035). Check X14 applied: #59 opened |
 | 2026-12-13 | This folder completed. The new `scan` job's first catch: an invisible character in a draft of these docs (PR #60, closed and redone clean) |
 | 2026-12-13 | PyPI publish approved: 0.4.1 on PyPI, GitHub release `v0.4.1` marked latest |
-| 2026-12-13 | `scan` made a required check on `main` (owner-approved); #59 fixed (PR #63, D-036), unreleased |
+| 2026-12-13 | `scan` made a required check on `main` (owner-approved); #59 fixed (PR #63, D-036) |
+| 2026-12-13 | Release 0.4.2 (PR #64, tag `v0.4.2`): #59's fix on PyPI after owner approval; GitHub release `v0.4.2` marked latest |
 
 ## Status
 
@@ -49,9 +50,15 @@ Related:
 **Score** (`adversarial-audit` rubric): core 14 went from 75 (capped at D) to **96**, and the extended set
 from 61 to **96**.
 
-**Release:** 0.4.1 is on PyPI (approved and published 2026-12-13) and is the latest GitHub release.
-`pip install mcp-gateway-lab==0.4.1` in a clean environment installs it, with `issue-token --ttl` and
-`revoke-token`.
+**Release:** every fix from this audit is on PyPI.
+
+| Version | Fixes | Published |
+|---|---|---|
+| 0.4.1 | #39–#43, #47, #49–#51 | 2026-12-13 |
+| 0.4.2 (latest) | #59 | 2026-12-13 |
+
+A clean install of 0.4.2 was checked: `serve` refuses a 0644 key, exits 2 and names the `chmod` that
+fixes it.
 
 ## What runs on every change
 

@@ -355,7 +355,14 @@ All fixes ship in **mcp-gateway-lab 0.4.1** (PR #56, tag `v0.4.1`, release run 4
 - TestPyPI install check: passed on the re-run (see "Found while fixing");
 - PyPI: approved by the owner and published on 2026-12-13
   (https://pypi.org/project/mcp-gateway-lab/0.4.1/); a clean install was checked;
-- GitHub release `v0.4.1`, marked latest, with the CHANGELOG notes.
+- GitHub release `v0.4.1`, with the CHANGELOG notes.
+
+The #59 fix ships in **mcp-gateway-lab 0.4.2** (PR #64, tag `v0.4.2`, release run 49084365732):
+- build, TestPyPI upload and install check: passed on the first run, the first release since #57;
+- PyPI: approved by the owner and published on 2026-12-13
+  (https://pypi.org/project/mcp-gateway-lab/0.4.2/). In a clean install, `serve` refuses a 0644 key
+  (exit 2, with the `chmod` named);
+- GitHub release `v0.4.2`, marked latest.
 
 ## Re-running this audit
 
