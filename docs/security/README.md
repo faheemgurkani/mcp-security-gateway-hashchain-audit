@@ -12,7 +12,7 @@ To report a vulnerability, see `../../SECURITY.md` (private reporting, not publi
 | `2026-12-12-source-record.md` | The M8ven Trust Index listing that prompted the audit, and how the service was checked before its badge was added |
 
 Related:
-- decisions D-029 to D-035 in `../notes/decisions.md`;
+- decisions D-029 to D-036 in `../notes/decisions.md`;
 - the findings log in `../notes/04-implementation-findings.md`;
 - the secrets table in `../../SECURITY.md`.
 
@@ -29,6 +29,7 @@ Related:
 | 2026-12-12 | Docs: PR #58 (D-033 to D-035). Check X14 applied: #59 opened |
 | 2026-12-13 | This folder completed. The new `scan` job's first catch: an invisible character in a draft of these docs (PR #60, closed and redone clean) |
 | 2026-12-13 | PyPI publish approved: 0.4.1 on PyPI, GitHub release `v0.4.1` marked latest |
+| 2026-12-13 | `scan` made a required check on `main` (owner-approved); #59 fixed (PR #63, D-036), unreleased |
 
 ## Status
 
@@ -43,7 +44,7 @@ Related:
 | #49 | Tokens never expire; revocation needs a restart | low | fixed, PR #53 |
 | #50 | No CI scan for secrets or invisible Unicode | low | fixed, PR #54 |
 | #51 | Bypass scenarios not in CI | high if it regressed | fixed, PR #55 |
-| #59 | Gateway key file mode not checked | low | **open** |
+| #59 | Gateway key file mode not checked | low | fixed, PR #63 |
 
 **Score** (`adversarial-audit` rubric): core 14 went from 75 (capped at D) to **96**, and the extended set
 from 61 to **96**.
@@ -57,6 +58,6 @@ from 61 to **96**.
 | Where | What |
 |---|---|
 | `ci.yml` → `test` | the full suite, including every audit regression test |
-| `ci.yml` → `scan` | secrets (raw and base64) and invisible Unicode, in files and all history |
+| `ci.yml` → `scan` | secrets (raw and base64) and invisible Unicode, in files and all history; a required check |
 | `ci.yml` → `mcp-lab` | the harness (A1–A16) against the reference gateway |
 | `lab.yml` → `bypass` | Docker lab A4, A6, A8: weekly, on demand, and on PRs touching the lab, gateway or demo tools |

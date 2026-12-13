@@ -32,6 +32,7 @@ def _free_port() -> int:
 @pytest.fixture
 def gateway(tmp_path):
     (tmp_path / "key").write_text(KEY_HEX)
+    (tmp_path / "key").chmod(0o600)
     (tmp_path / "sessions.yaml").write_text(
         json.dumps(
             {

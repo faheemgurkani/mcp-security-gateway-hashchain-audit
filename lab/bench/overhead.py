@@ -83,6 +83,7 @@ def gateway(d: Path, upstream: str, forward_secure: bool) -> Iterator[str]:
     sessions = {"sessions": [{"principal": "bench", "role": "user",
                               "token_sha256": hash_token(TOKEN)}]}  # fmt: skip
     (d / "sessions.yaml").write_text(json.dumps(sessions))
+    (d / "sessions.yaml").chmod(0o644)  # refused if group or others can write it (#59)
     argv = [cli, "serve", "--upstream", upstream, "--sessions", str(d / "sessions.yaml"),
             "--key-file", str(key), "--log", str(d / "audit.jsonl"),
             "--anchor", str(d / "head.json"), "--port", str(port), "--heartbeat", "5",

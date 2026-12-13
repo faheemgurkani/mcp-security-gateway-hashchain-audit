@@ -82,7 +82,7 @@ def main(profile: str = "reference") -> None:
         state.mkdir(parents=True)
         state.chmod(0o777)  # written by the container's agent UID
         KeyStore(state / "audit.key").save(KeyState(0, bytes.fromhex(key), GENESIS_MAC))
-        (state / "audit.key").chmod(0o666)
+        (state / "audit.key").chmod(0o644)  # the gateway refuses a writable key (#59)
     write(
         RUN / "agent/mcp.json",
         json.dumps(

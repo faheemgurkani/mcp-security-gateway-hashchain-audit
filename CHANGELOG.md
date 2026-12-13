@@ -4,6 +4,24 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
+## [Unreleased]
+
+### Security
+- **The gateway refuses key files other users can read or change (#59).** `serve` used
+  its HMAC key (or forward-secure key state) whatever the file's mode, so a key copied
+  or restored as 0644 let any local user forge the log. Now `serve` exits with an error
+  naming the file and the `chmod` that fixes it when:
+  - the key or `--upstream-token-file` is readable by group or others (pass
+    `--allow-shared-key` when another UID must read it, as with a container bind mount);
+  - the key, the token file or the sessions file is writable by group or others
+    (always refused: whoever can write the sessions file can add a token). A running
+    gateway that finds its sessions file made writable denies every token until fixed.
+
+  `verify` refuses a key others can write, which would let them forge a log that
+  verifies. `keygen` already writes 0600, so keys it made are unaffected. Symlinks are
+  followed, and the file they point to is checked (Kubernetes Secrets are symlinks; give
+  them `defaultMode: 0400` or pass `--allow-shared-key`).
+
 ## [0.4.1] - 2026-12-12
 
 Fixes from the adversarial audit of 2026-12-12 (`docs/security/2026-12-12-adversarial-audit.md`),

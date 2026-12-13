@@ -41,6 +41,7 @@ services:
       - --arg-rules=/app/src/mcp_lab/demo/arg-rules.yaml
       - --sessions=/run/lab/sessions.yaml
       - --key-file=/run/lab/audit.key
+      - --allow-shared-key  # bind-mounted 0644 from the host user for the gateway UID (#59)
       - --log=/var/lib/gateway/log/audit.jsonl
       - --anchor=/var/lib/gateway/anchor/head.json
       - --host=0.0.0.0

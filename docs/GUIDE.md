@@ -264,3 +264,10 @@ A key read at entry *i* cannot change entries before *i*: in the lab's colocated
 profile, edits, deletions and truncation of earlier history become detected. It can
 still forge entries after *i*, and a tail cut with no later entry still needs an
 off-host copy of the head (decision D-027).
+
+**Key file modes (0.4.2).** `serve` refuses a key or `--upstream-token-file` that group
+or others can read, and a key, token or sessions file they can write, with the `chmod`
+that fixes it. Files from `keygen` and `issue-token` pass. When another UID has to read
+the key, as with a Docker bind mount or a Kubernetes Secret, pass `--allow-shared-key`,
+or for a Secret set `defaultMode: 0400`. Writable files are refused either way
+(decision D-036).

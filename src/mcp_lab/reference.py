@@ -49,9 +49,11 @@ async def _reference(d: Path, env: dict[str, str]) -> AsyncIterator[Client]:
     from mcp_lab.gateway.identity import hash_token
 
     (d / "key").write_text(KEY_HEX)
+    (d / "key").chmod(0o600)  # the gateway refuses a key others can read (#59)
     sessions = {"sessions": [{"principal": "alice", "role": "user", "token_sha256": ""}]}
     sessions["sessions"][0]["token_sha256"] = hash_token(USER_TOKEN)
     (d / "sessions.yaml").write_text(json.dumps(sessions))
+    (d / "sessions.yaml").chmod(0o644)  # and a sessions file others can write
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
