@@ -4,8 +4,8 @@
 
 Run it in the lab image (Linux, its filesystem's fsync). Everything is on loopback:
 the demo tool server over Streamable HTTP, and the gateway in front of it, once with
-a fixed key (log format v1) and once with a forward-secure key (v2). Only one
-gateway runs at a time.
+a fixed key (log format v1), once with a forward-secure key (v2), and once with
+``--pin-ttl 30`` (no per-call ``tools/list``, #34). Only one gateway runs at a time.
 
 - Latency: ``crm.lookup``, sequential on one session, p50/p95/p99 over ``n`` calls
   after a warm-up.
@@ -37,6 +37,11 @@ from mcp_lab.gateway.identity import hash_token
 ARGS = {"customer_id": "C1001"}
 RULES = Path(__file__).parents[2] / "src/mcp_lab/demo/arg-rules.yaml"
 TOKEN = "bench-token"
+GATEWAYS = (  # name, forward-secure key, --pin-ttl
+    ("gateway v1", False, 0),
+    ("gateway v2 forward-secure", True, 0),
+    ("gateway v1 --pin-ttl 30", False, 30),  # #34: no per-call tools/list
+)
 
 
 def _port() -> int:
@@ -73,7 +78,7 @@ def tools(d: Path) -> Iterator[str]:
 
 
 @contextlib.contextmanager
-def gateway(d: Path, upstream: str, forward_secure: bool) -> Iterator[str]:
+def gateway(d: Path, upstream: str, forward_secure: bool, pin_ttl: float = 0) -> Iterator[str]:
     port, cli = _port(), str(Path(sys.executable).parent / "mcp-lab-gateway")
     key = d / ("state.key" if forward_secure else "audit.key")
     gen = [cli, "keygen", "--out", str(key)]
@@ -87,7 +92,7 @@ def gateway(d: Path, upstream: str, forward_secure: bool) -> Iterator[str]:
     argv = [cli, "serve", "--upstream", upstream, "--sessions", str(d / "sessions.yaml"),
             "--key-file", str(key), "--log", str(d / "audit.jsonl"),
             "--anchor", str(d / "head.json"), "--port", str(port), "--heartbeat", "5",
-            "--arg-rules", str(RULES)]  # fmt: skip
+            "--arg-rules", str(RULES), "--pin-ttl", str(pin_ttl)]  # fmt: skip
     with _proc(argv, {}, port):
         yield f"http://127.0.0.1:{port}/mcp"
 
@@ -184,13 +189,13 @@ async def measure(n: int, warmup: int, per: int, conc: list[int]) -> dict[str, A
         out["throughput_cps"]["direct"] = {
             str(c): round(await throughput(direct, None, c, per), 1) for c in conc
         }
-        for name, fs in (("gateway v1", False), ("gateway v2 forward-secure", True)):
-            with tempfile.TemporaryDirectory() as gd, gateway(Path(gd), direct, fs) as url:
+        for name, fs, ttl in GATEWAYS:
+            with tempfile.TemporaryDirectory() as gd, gateway(Path(gd), direct, fs, ttl) as url:
                 out["latency_ms"][name] = summary(await latency(url, TOKEN, n, warmup))
                 out["throughput_cps"][name] = {
                     str(c): round(await throughput(url, TOKEN, c, per), 1) for c in conc
                 }
-    for name in ("gateway v1", "gateway v2 forward-secure"):
+    for name, _, _ in GATEWAYS:
         out["latency_ms"][name]["added_p50"] = round(
             out["latency_ms"][name]["p50"] - out["latency_ms"]["direct"]["p50"], 3
         )

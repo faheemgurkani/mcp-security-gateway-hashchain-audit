@@ -16,6 +16,12 @@ Unauthenticated callers can't fill the disk (#41): a logged tool name is cut to
 entries are rate limited by a token bucket. Past the limit the gateway counts
 instead of writing, and logs the count as ``auth_failed_suppressed`` once per
 heartbeat interval, so the record stays complete.
+
+The pin check re-lists the upstream tools on every call by default. With
+``pin_ttl_s`` (``--pin-ttl``) a call re-lists only when the last listing is older
+than that, which saves one upstream round trip per call (#34). The trade-off: a
+rug pull is caught up to ``pin_ttl_s`` seconds late. A ``tools/list`` from the agent
+always re-lists, so the agent never sees a changed definition.
 """
 
 import contextlib
@@ -65,6 +71,7 @@ class GatewayConfig:
     host: str = "127.0.0.1"  # bind address; loopback turns on the SDK's rebinding checks
     auth_fail_rate: float = 10.0  # auth_failed entries per second, sustained (#41)
     auth_fail_burst: int = 50
+    pin_ttl_s: float = 0.0  # 0: re-list upstream tools on every call (#34)
 
 
 MAX_LOGGED_NAME = 128  # MCP tool names are at most 128 characters
@@ -138,6 +145,7 @@ class Gateway:
         self.cfg = cfg
         self.upstream: Client | None = None
         self.pins: ToolPins | None = None
+        self._pins_listed_at = float("-inf")
         self._tools: dict[str, Tool] = {}
         self.rules = ArgumentRules({}, {})
         self.auth_failures = FailureBudget(cfg.auth_fail_rate, cfg.auth_fail_burst)
@@ -150,6 +158,7 @@ class Gateway:
             tools = (await upstream.list_tools()).tools
             self._tools = {t.name: t for t in tools}
             self.pins = ToolPins(_fingerprints(tools))
+            self._pins_listed_at = time.monotonic()
             upstream_schemas = {t.name: t.input_schema for t in tools}
             self.rules = ArgumentRules.build(
                 self.cfg.arg_rules, upstream_schemas if self.cfg.upstream_schemas else None
@@ -163,6 +172,7 @@ class Gateway:
                     "arg_rule_sources": self.rules.sources,
                     "tools": sorted(self._tools),
                     "upstream": self.cfg.upstream_command,
+                    **({"pin_ttl_s": self.cfg.pin_ttl_s} if self.cfg.pin_ttl_s else {}),
                 },
             )
             async with anyio.create_task_group() as tg:
@@ -204,14 +214,34 @@ class Gateway:
     def _log(self, type_: str, payload: dict[str, Any], principal: Principal | None) -> None:
         self.cfg.chain.append(type_, payload, session=None if principal is None else principal.name)
 
-    async def _refresh_pins(self) -> list[str]:
-        """Re-list upstream tools and quarantine any whose definition changed (A10)."""
+    async def _refresh_pins(self, force: bool = True) -> list[str]:
+        """Re-list upstream tools and quarantine any whose definition changed (A10).
+
+        Unless ``force``, skip the listing while the last one is younger than the pin TTL.
+        """
         assert self.upstream is not None and self.pins is not None
+        now = time.monotonic()
+        if not force and now - self._pins_listed_at < self.cfg.pin_ttl_s:
+            return []
+        self._pins_listed_at = now
         tools = (await self.upstream.list_tools()).tools
         changed = self.pins.check(_fingerprints(tools))
         for name in changed:
             self._log("tool_definition_changed", {"tool": name}, None)
         return changed
+
+    def input_schema(self, name: str) -> dict[str, Any] | None:
+        """The pinned input schema, for the SDK's ``Mcp-Param-*`` header check.
+
+        Without this hook, the MCP SDK (2.3, protocol 2026-07-28) runs the server's own
+        ``tools/list`` handler before every ``tools/call`` to find the schema. Here that
+        handler forces an upstream re-list, so each call cost two upstream listings and
+        ``--pin-ttl`` could not save either. None (skip the header check) for a tool that
+        isn't pinned or is quarantined; ``call_tool`` refuses those anyway.
+        """
+        if self.pins is None or not self.pins.allowed(name) or name not in self._tools:
+            return None
+        return self._tools[name].input_schema
 
     # ---- MCP handlers ----------------------------------------------------
     async def list_tools(
@@ -267,7 +297,7 @@ class Gateway:
         if identity_fields:
             return deny("impersonation_attempt", f"identity fields not accepted: {identity_fields}")
 
-        await self._refresh_pins()
+        await self._refresh_pins(force=False)
         assert self.pins is not None
         if not self.pins.allowed(tool):
             shown = tool if len(tool) <= MAX_LOGGED_NAME else tool[:MAX_LOGGED_NAME] + "..."
@@ -320,6 +350,7 @@ def build_app(cfg: GatewayConfig) -> Starlette:
         "mcp-gateway-reference",
         on_list_tools=gateway.list_tools,
         on_call_tool=gateway.call_tool,
+        get_tool_input_schema=gateway.input_schema,
     )
     security = (
         TransportSecuritySettings(

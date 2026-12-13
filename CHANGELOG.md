@@ -4,6 +4,23 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
+## [Unreleased]
+
+### Added
+- **`serve --pin-ttl SECONDS` (#34).** The per-call pin check re-lists the upstream
+  tools only when the last listing is older than this (default 0: every call, as
+  before). The agent's own `tools/list` always re-lists. The trade-off: a rug pull is
+  caught up to that many seconds late. In the lab image, `--pin-ttl 30` cut the added
+  latency at p50 from 3.3 ms to 1.9 ms.
+
+### Fixed
+- **A hidden second upstream listing on every call.** On protocol 2026-07-28, the MCP SDK
+  checks `Mcp-Param-*` headers before each `tools/call` by running the server's own
+  `tools/list` handler, and the gateway's handler re-lists upstream. So each call made
+  two upstream listings. The gateway now gives the SDK its pinned input schemas
+  (`get_tool_input_schema`). At the default settings, the added p50 went from 4.0 ms
+  (0.4.2's benchmark) to 3.3 ms.
+
 ## [0.4.2] - 2026-12-13
 
 The last open item from the adversarial audit of 2026-12-12 (#59). **Upgrade note:**

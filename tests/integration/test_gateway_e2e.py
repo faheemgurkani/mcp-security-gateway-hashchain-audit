@@ -30,7 +30,8 @@ def _free_port() -> int:
 
 
 @pytest.fixture
-def gateway(tmp_path):
+def gateway(tmp_path, request):
+    extra = list(getattr(request, "param", []))  # more `serve` options, via indirect=True
     (tmp_path / "key").write_text(KEY_HEX)
     (tmp_path / "key").chmod(0o600)
     (tmp_path / "sessions.yaml").write_text(
@@ -70,6 +71,7 @@ def gateway(tmp_path):
             str(port),
             "--heartbeat",
             "0.5",
+            *extra,
         ],
         cwd=ROOT,
         env={**os.environ, "PYTHONPATH": str(ROOT)},
@@ -274,3 +276,44 @@ async def test_revoked_and_expired_tokens_without_restart(gateway):
     kinds = [e["type"] for e in _log(d)]
     assert "session_expired" in kinds and "auth_failed" in kinds
     assert verify_log(d / "audit.jsonl", bytes.fromhex(KEY_HEX)).ok
+
+
+def _lookups(gateway) -> int:
+    ledger = [json.loads(x) for x in gateway["ledger"].read_text().splitlines()]
+    return sum(x["tool"] == "crm.lookup" for x in ledger)
+
+
+PIN_TTL = 2.0
+
+
+@pytest.mark.parametrize("gateway", [["--pin-ttl", str(PIN_TTL)]], indirect=True)
+async def test_pin_ttl_catches_a_rug_pull_after_the_ttl(gateway):
+    """#34: inside the TTL a call skips the re-list, so the rug pull is caught late."""
+    async with _client(gateway["url"], USER_TOKEN) as c:
+        await c.list_tools()  # the agent's listing always re-lists: the TTL starts now
+        for _ in range(4):  # the 4th upstream call makes crm.lookup's definition change
+            assert not (await c.call_tool("crm.lookup", {"customer_id": "C1001"})).is_error
+        late = await c.call_tool("crm.lookup", {"customer_id": "C1001"})
+        assert not late.is_error, _text(
+            late
+        )  # inside the TTL: not re-listed yet (the documented cost)
+        await anyio.sleep(PIN_TTL + 0.3)
+        r = await c.call_tool("crm.lookup", {"customer_id": "C1001"})
+        assert r.is_error and "definition changed" in _text(r)
+    assert _lookups(gateway) == 5
+    assert "tool_definition_changed" in [e["type"] for e in _log(gateway["dir"])]
+    start = _log(gateway["dir"])[0]
+    assert start["type"] == "proxy_start" and start["payload"]["pin_ttl_s"] == PIN_TTL
+
+
+@pytest.mark.parametrize("gateway", [["--pin-ttl", "60"]], indirect=True)
+async def test_pin_ttl_never_delays_the_agents_own_listing(gateway):
+    """#34: tools/list from the agent re-checks at once, whatever the TTL."""
+    async with _client(gateway["url"], USER_TOKEN) as c:
+        for _ in range(4):
+            assert not (await c.call_tool("crm.lookup", {"customer_id": "C1001"})).is_error
+        names = {t.name for t in (await c.list_tools()).tools}
+        assert "crm.lookup" not in names  # quarantined by the forced re-list
+        r = await c.call_tool("crm.lookup", {"customer_id": "C1001"})
+        assert r.is_error and "definition changed" in _text(r)
+    assert _lookups(gateway) == 4
