@@ -413,7 +413,8 @@ key.
 - **What does not:** appending forged entries after the read (A11), and the bypasses
   (A4–A6). A tail cut with no later entry needs an off-host witness (Ma and Tsudik,
   2008). Since 0.4.3 the gateway can send a signed C2SP checkpoint after every entry
-  (#35); the `colocated-witness` profile shows the effect.
+  (#35). In the lab's `colocated-witness` profile, A1 and A3 were detected in two runs
+  (undetected in `colocated`); the full scenario run is not yet published.
 
 **Readers.** 16 JSON readers were run on 9 constructs (`docs/results/benchmarks.md`):
 - **Duplicate keys:** simdjson, SQLite and polars keep the first value, DuckDB refuses,

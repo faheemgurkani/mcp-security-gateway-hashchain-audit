@@ -4,6 +4,23 @@ All notable changes to the `mcp-gateway-lab` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break things).
 
+## [0.4.4] - 2026-12-14
+
+Documentation only: no code changes. Released so that the PyPI page shows the corrected
+README.
+
+### Changed
+- **README:** one M8ven badge instead of two (both showed the same grade; the one kept
+  is the listing's claim badge). It now names the opt-in hardening (forward-secure keys,
+  signed checkpoints, `--pin-ttl`, key file modes) and every lab profile.
+- **Guide:** the GitHub Action example used the `v0.3.0` tag; it now uses this release.
+  The LLM driver section says the model loop runs on the host, not in the container.
+- **Architecture:** the attack list, decision range, profile list (adds `colocated-fs`
+  and `colocated-witness`) and results list were out of date.
+- **Technical report:** the `colocated-witness` result is stated as what was measured
+  (A1 and A3 detected in two runs); the full run is not yet published.
+- **SECURITY.md:** lists the checkpoint signing key among the secrets the gateway reads.
+
 ## [0.4.3] - 2026-12-13
 
 Closes #34 and #35. Nothing that worked in 0.4.2 changes by default: both features are
